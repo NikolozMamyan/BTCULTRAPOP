@@ -58,6 +58,9 @@ class OrderItem
     #[Assert\PositiveOrZero]
     private int $preparedQuantity = 0;
 
+    #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $expiryDate = null;
+
     #[ORM\Column(options: ['default' => 0])]
     #[Assert\PositiveOrZero]
     private int $unitPriceTaxExcludedCents = 0;
@@ -232,6 +235,18 @@ class OrderItem
     public function getUnitPriceTaxExcludedCents(): int
     {
         return $this->unitPriceTaxExcludedCents;
+    }
+
+    public function getExpiryDate(): ?\DateTimeImmutable
+    {
+        return $this->expiryDate;
+    }
+
+    public function setExpiryDate(?\DateTimeImmutable $expiryDate): self
+    {
+        $this->expiryDate = $expiryDate;
+
+        return $this;
     }
 
     public function setUnitPriceTaxExcludedCents(int $unitPriceTaxExcludedCents): self

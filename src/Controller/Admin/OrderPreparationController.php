@@ -95,9 +95,13 @@ final class OrderPreparationController extends AbstractController
         $payload = $request->toArray();
 
         try {
+            $result = array_key_exists('expiryDate', $payload)
+                ? $preparation->updateExpiryDate($order, $item, is_string($payload['expiryDate']) ? $payload['expiryDate'] : 'invalid')
+                : $preparation->updateQuantity($order, $item, (int) ($payload['quantity'] ?? -1));
+
             return $this->json([
                 'ok' => true,
-                ...$preparation->updateQuantity($order, $item, (int) ($payload['quantity'] ?? -1)),
+                ...$result,
             ]);
         } catch (\InvalidArgumentException $exception) {
             return $this->json(['ok' => false, 'message' => $translator->trans($exception->getMessage())], Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -120,12 +124,14 @@ final class OrderPreparationController extends AbstractController
         }
 
         try {
-            $preparation->completeAndExport($order);
+            $notified = $preparation->completeAndExport($order);
 
             return $this->json([
                 'ok' => true,
-                'message' => $translator->trans('admin.order.preparation.complete.success'),
-                'redirectUrl' => $this->generateUrl('app_admin_orders_index'),
+                'message' => $translator->trans($notified ? 'admin.order.preparation.complete.success' : 'admin.order.preparation.complete.mail_pending'),
+                'exported' => true,
+                'notification_sent' => $notified,
+                'redirectUrl' => $notified ? $this->generateUrl('app_admin_orders_index') : null,
             ]);
         } catch (\InvalidArgumentException $exception) {
             return $this->json(['ok' => false, 'message' => $translator->trans($exception->getMessage())], Response::HTTP_UNPROCESSABLE_ENTITY);

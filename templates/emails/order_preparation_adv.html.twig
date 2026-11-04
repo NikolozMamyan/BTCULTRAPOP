@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="UTF-8"><title>{{ subject }}</title></head>
+<body style="margin:0;padding:24px;background:#f4f6fa;color:#172033;font-family:Arial,sans-serif">
+<main style="max-width:760px;margin:auto;padding:28px;border-radius:16px;background:#fff">
+    <p style="color:#d23935;font-weight:bold">ULTRAPOP · COMMANDE PRÉPARÉE</p>
+    <h1 style="font-size:24px">{{ order.orderNumber }}</h1>
+    <p>
+        <strong>BC Sage :</strong> {{ export.sageDocument ?? 'Numéro non retourné par Sage' }}<br>
+        <strong>Client Sage :</strong> 9BTOC<br>
+        <strong>Envoyé le :</strong> {{ export.sentAt|date('d/m/Y H:i', 'Europe/Paris') }}<br>
+        <strong>Client :</strong> {{ order.customerName }}<br>
+        <strong>E-mail :</strong> {{ order.customerEmail }}
+    </p>
+    <h2 style="font-size:18px">Livraison</h2>
+    <p>{{ order.shippingName }}<br>{{ order.shippingStreet }}<br>{{ order.shippingPostalCode }} {{ order.shippingCity }}<br>{{ order.shippingCountryCode }}<br>{{ order.shippingPhone }}</p>
+    <h2 style="font-size:18px">Produits contrôlés</h2>
+    <table style="width:100%;border-collapse:collapse;text-align:left">
+        <thead><tr style="background:#fceeed"><th style="padding:10px">Référence / Produit</th><th style="padding:10px">Quantité</th><th style="padding:10px">Péremption</th></tr></thead>
+        <tbody>
+        {% for item in order.items %}
+            <tr><td style="padding:10px;border-bottom:1px solid #e5e7eb"><strong>{{ item.productReference }}</strong><br>{{ item.productName }}</td><td style="padding:10px;border-bottom:1px solid #e5e7eb">{{ item.preparedQuantity }}</td><td style="padding:10px;border-bottom:1px solid #e5e7eb">{{ item.expiryDate ? item.expiryDate|date('d/m/Y') : 'Non renseignée' }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <p style="font-size:12px;color:#64748b">Les péremptions ont été renseignées lors de la préparation. Elles sont conservées dans ce récapitulatif et ne sont pas transmises à Sage.</p>
+</main>
+</body>
+</html>

@@ -5,6 +5,7 @@ export default class extends Controller {
     static targets = [
         'cameraButton', 'finishButton', 'item', 'manualInput', 'message', 'preparedTotal',
         'progressBar', 'progressText', 'remainingTotal', 'status', 'video',
+        'missingDates', 'completionHint', 'review', 'reviewItems', 'reviewConfirm',
     ];
 
     static values = {
@@ -19,11 +20,26 @@ export default class extends Controller {
         scanningText: String,
         stopText: String,
         token: String,
+        exported: Boolean,
+        notificationSent: Boolean,
+        complete: Boolean,
+        remainingQuantity: Number,
+        missingDates: Number,
+        waitingQuantitiesText: String,
+        waitingDatesText: String,
+        readyToFinishText: String,
+        retryMailText: String,
+        mailPendingText: String,
+        expirySavingText: String,
+        successText: String,
     };
 
     connect() {
         this.detector = null;
         this.inFlight = false;
+        this.pendingChanges = 0;
+        this.requestQueue = Promise.resolve();
+        this.completing = false;
         this.lockedCode = null;
         this.scanFrame = null;
         this.scanning = false;
@@ -40,10 +56,13 @@ export default class extends Controller {
         if (this.hasManualInputTarget) {
             this.manualInputTarget.focus({ preventScroll: true });
         }
+        if (this.hasFinishButtonTarget) this.finishButtonContent = this.finishButtonTarget.innerHTML;
+        this.refreshCompletionState();
     }
 
     disconnect() {
         this.stopCamera();
+        this.closeReview();
         document.removeEventListener('keydown', this.handleHardwareScanner);
 
         if (this.hardwareTimer) {
@@ -120,7 +139,7 @@ export default class extends Controller {
 
             if (!code) {
                 this.lockedCode = null;
-            } else if (!this.inFlight && code !== this.lockedCode) {
+            } else if (!this.inFlight && !this.pendingChanges && !this.completing && code !== this.lockedCode) {
                 this.lockedCode = code;
                 await this.submitCode(code);
             }
@@ -133,12 +152,13 @@ export default class extends Controller {
         }
     }
 
-    submitManual(event) {
+    async submitManual(event) {
         event.preventDefault();
         const code = this.manualInputTarget.value;
-        this.manualInputTarget.value = '';
-        this.submitCode(code);
-        this.manualInputTarget.focus();
+        if (await this.submitCode(code)) {
+            this.manualInputTarget.value = '';
+            this.manualInputTarget.focus();
+        }
     }
 
     async submitCode(rawCode) {
@@ -150,21 +170,20 @@ export default class extends Controller {
             return;
         }
 
-        if (this.inFlight) {
-            return;
+        if (this.inFlight || this.pendingChanges || this.completing || this.exportedValue || !this.hasManualInputTarget) {
+            return false;
         }
 
-        this.inFlight = true;
         this.setStatus(`${this.scanningTextValue} ${code}`);
 
         try {
-            const payload = await this.request(this.scanUrlValue, { ean: code });
-            this.applyPayload(payload);
+            const payload = await this.queueChange(this.scanUrlValue, { ean: code });
             this.showMessage(payload.message, 'success');
+            return true;
         } catch (error) {
             this.showMessage(error.message, 'error');
+            return false;
         } finally {
-            this.inFlight = false;
             this.setStatus(this.scanning ? this.scanningTextValue : this.readyTextValue);
         }
     }
@@ -178,41 +197,90 @@ export default class extends Controller {
         }
 
         const next = Number(input.value) + Number(event.params.step || 0);
-        this.saveQuantity(row, Math.max(0, Math.min(Number(input.max), next)));
+        const quantity = Math.max(0, Math.min(Number(input.max), next));
+        input.value = quantity;
+        this.saveItem(row, { quantity });
     }
 
     changeQuantity(event) {
         const row = event.currentTarget.closest('[data-item-id]');
         const input = event.currentTarget;
         const quantity = Math.max(0, Math.min(Number(input.max), Number(input.value)));
-        this.saveQuantity(row, quantity);
+        this.saveItem(row, { quantity });
     }
 
-    async saveQuantity(row, quantity) {
-        if (!row || this.inFlight) {
+    changeExpiryDate(event) {
+        this.saveItem(event.currentTarget.closest('[data-item-id]'), { expiryDate: event.currentTarget.value });
+    }
+
+    async saveItem(row, values) {
+        if (!row || this.completing || this.exportedValue) {
             return;
         }
 
-        this.inFlight = true;
-        row.classList.add('is-saving');
-        this.setStatus(this.savingTextValue);
+        this.setStatus('expiryDate' in values ? this.expirySavingTextValue : this.savingTextValue);
 
         try {
-            const payload = await this.request(row.dataset.quantityUrl, { quantity });
-            this.applyPayload(payload);
+            await this.queueChange(row.dataset.quantityUrl, values, row);
         } catch (error) {
+            if ('expiryDate' in values) row.querySelector('[data-expiry-date]').value = row.dataset.expiryDate || '';
+            else row.querySelector('input[type="number"]').value = row.dataset.preparedQuantity;
             this.showMessage(error.message, 'error');
         } finally {
-            row.classList.remove('is-saving');
-            this.inFlight = false;
             this.setStatus(this.scanning ? this.scanningTextValue : this.readyTextValue);
         }
     }
 
-    async complete() {
-        if (!window.confirm(this.confirmTextValue)) {
-            return;
-        }
+    queueChange(url, body, row = null) {
+        this.pendingChanges += 1;
+        this.refreshCompletionState();
+        const task = this.requestQueue.then(async () => {
+            this.inFlight = true;
+            row?.classList.add('is-saving');
+            try {
+                const payload = await this.request(url, body);
+                this.applyPayload(payload);
+                return payload;
+            } finally {
+                row?.classList.remove('is-saving');
+                this.inFlight = false;
+                this.pendingChanges -= 1;
+                this.refreshCompletionState();
+            }
+        });
+        this.requestQueue = task.catch(() => {});
+        return task;
+    }
+
+    complete() {
+        if (this.completing || this.pendingChanges || this.inFlight || this.notificationSentValue) return;
+        if (this.exportedValue) { this.confirmComplete(); return; }
+        if (!this.completeValue) return;
+        this.stopCamera();
+        this.reviewItemsTarget.replaceChildren();
+        this.itemTargets.forEach((row) => {
+            const item = document.createElement('article');
+            const name = document.createElement('strong');
+            name.textContent = `${row.dataset.productName} · ${row.dataset.productReference || ''}`;
+            const details = document.createElement('span');
+            const date = row.querySelector('[data-expiry-date]').value;
+            details.textContent = `× ${row.dataset.preparedQuantity} · ${date.split('-').reverse().join('/')}`;
+            item.append(name, details);
+            this.reviewItemsTarget.append(item);
+        });
+        this.reviewTarget.showModal();
+    }
+
+    closeReview() {
+        if (this.hasReviewTarget && this.reviewTarget.open) this.reviewTarget.close();
+    }
+
+    async confirmComplete() {
+        if (this.completing || this.pendingChanges || this.inFlight || this.notificationSentValue || (!this.completeValue && !this.exportedValue)) return;
+        this.completing = true;
+        this.refreshCompletionState();
+        this.reviewConfirmTarget.disabled = true;
+        this.stopCamera();
 
         const button = this.finishButtonTarget;
         const originalContent = button.innerHTML;
@@ -221,13 +289,19 @@ export default class extends Controller {
 
         try {
             const payload = await this.request(this.completeUrlValue, {});
-            this.stopCamera();
-            this.showMessage(payload.message, 'success');
-            window.setTimeout(() => { window.location.href = payload.redirectUrl; }, 800);
+            this.exportedValue = Boolean(payload.exported);
+            this.notificationSentValue = Boolean(payload.notification_sent);
+            this.closeReview();
+            this.showMessage(payload.message, payload.notification_sent ? 'success' : 'warning');
+            if (payload.redirectUrl) window.setTimeout(() => { window.location.href = payload.redirectUrl; }, 800);
         } catch (error) {
-            button.disabled = false;
-            button.innerHTML = originalContent;
+            this.closeReview();
             this.showMessage(error.message, 'error');
+        } finally {
+            this.completing = false;
+            button.innerHTML = originalContent;
+            this.reviewConfirmTarget.disabled = false;
+            this.refreshCompletionState();
         }
     }
 
@@ -239,9 +313,18 @@ export default class extends Controller {
                 row.classList.toggle('is-complete', Boolean(payload.item.complete));
                 const input = row.querySelector('input[type="number"]');
                 const label = row.querySelector('[data-prepared-label]');
+                const expiryInput = row.querySelector('[data-expiry-date]');
 
                 if (input) input.value = payload.item.prepared_quantity;
                 if (label) label.textContent = `${payload.item.prepared_quantity} / ${payload.item.quantity}`;
+                if (expiryInput) expiryInput.value = payload.item.expiry_date || '';
+                row.dataset.preparedQuantity = payload.item.prepared_quantity;
+                row.dataset.expiryDate = payload.item.expiry_date || '';
+                if (payload.message) {
+                    this.itemTargets.forEach((item) => item.classList.remove('is-last-scanned'));
+                    row.classList.add('is-last-scanned');
+                    if (!this.scanning) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                }
             }
         }
 
@@ -251,8 +334,32 @@ export default class extends Controller {
             this.progressTextTarget.textContent = `${preparation.progress}%`;
             this.preparedTotalTarget.textContent = preparation.prepared_quantity;
             this.remainingTotalTarget.textContent = preparation.remaining_quantity;
-            this.finishButtonTarget.disabled = !preparation.complete;
+            this.missingDatesTarget.textContent = preparation.missing_expiry_dates;
+            this.completeValue = preparation.complete;
+            this.remainingQuantityValue = preparation.remaining_quantity;
+            this.missingDatesValue = preparation.missing_expiry_dates;
+            this.refreshCompletionState();
         }
+    }
+
+    refreshCompletionState() {
+        if (!this.hasFinishButtonTarget) return;
+        this.finishButtonTarget.disabled = this.completing || this.pendingChanges > 0 || this.inFlight
+            || (this.exportedValue ? this.notificationSentValue : !this.completeValue);
+        if (!this.completing) {
+            this.finishButtonTarget.innerHTML = this.exportedValue && !this.notificationSentValue
+                ? `<i class="fa-solid fa-envelope"></i> ${this.escapeHtml(this.retryMailTextValue)}`
+                : this.finishButtonContent;
+        }
+        if (this.hasCompletionHintTarget) {
+            this.completionHintTarget.textContent = this.exportedValue ? (this.notificationSentValue ? this.successTextValue : this.mailPendingTextValue)
+                : this.remainingQuantityValue > 0 ? this.waitingQuantitiesTextValue.replace('%count%', this.remainingQuantityValue)
+                : this.missingDatesValue > 0 ? this.waitingDatesTextValue.replace('%count%', this.missingDatesValue)
+                : this.readyToFinishTextValue;
+        }
+        this.element.querySelectorAll('.admin-preparation-item input, .admin-preparation-item button, .admin-preparation-scanner input, .admin-preparation-scanner button').forEach((control) => {
+            control.disabled = this.completing || this.exportedValue;
+        });
     }
 
     async request(url, body) {

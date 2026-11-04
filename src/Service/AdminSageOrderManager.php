@@ -117,6 +117,11 @@ final readonly class AdminSageOrderManager
         return $export;
     }
 
+    public function findExport(Order $order): ?SageOrderExport
+    {
+        return $this->exports->findOneBy(['customerOrder' => $order]);
+    }
+
     /**
      * @return array<string, mixed>
      */

@@ -17,6 +17,18 @@
         data-admin-order-preparation-saving-text-value="{{ 'admin.order.preparation.quantity.saving'|trans }}"
         data-admin-order-preparation-finish-text-value="{{ 'admin.order.preparation.complete.sending'|trans }}"
         data-admin-order-preparation-confirm-text-value="{{ 'admin.order.preparation.complete.confirm'|trans }}"
+        data-admin-order-preparation-exported-value="{{ order.exported ? 'true' : 'false' }}"
+        data-admin-order-preparation-notification-sent-value="{{ order.notification_sent ? 'true' : 'false' }}"
+        data-admin-order-preparation-complete-value="{{ order.complete ? 'true' : 'false' }}"
+        data-admin-order-preparation-remaining-quantity-value="{{ order.remaining_quantity }}"
+        data-admin-order-preparation-missing-dates-value="{{ order.missing_expiry_dates }}"
+        data-admin-order-preparation-waiting-quantities-text-value="{{ 'admin.order.preparation.complete.waiting_quantities'|trans }}"
+        data-admin-order-preparation-waiting-dates-text-value="{{ 'admin.order.preparation.complete.waiting_dates'|trans }}"
+        data-admin-order-preparation-ready-to-finish-text-value="{{ 'admin.order.preparation.complete.ready'|trans }}"
+        data-admin-order-preparation-retry-mail-text-value="{{ 'admin.order.preparation.complete.retry_mail'|trans }}"
+        data-admin-order-preparation-mail-pending-text-value="{{ 'admin.order.preparation.complete.mail_pending'|trans }}"
+        data-admin-order-preparation-expiry-saving-text-value="{{ 'admin.order.preparation.expiry.saving'|trans }}"
+        data-admin-order-preparation-success-text-value="{{ 'admin.order.preparation.complete.success'|trans }}"
     >
         <div class="admin-page-heading admin-page-heading--actions">
             <div>
@@ -29,6 +41,12 @@
                 {{ 'admin.order.back_to_list'|trans }}
             </a>
         </div>
+
+        <ol class="admin-preparation-steps" aria-label="{{ 'admin.order.preparation.eyebrow'|trans }}">
+            <li><span>1</span>{{ 'admin.order.preparation.steps.scan'|trans }}</li>
+            <li><span>2</span>{{ 'admin.order.preparation.steps.dates'|trans }}</li>
+            <li><span>3</span>{{ 'admin.order.preparation.steps.send'|trans }}</li>
+        </ol>
 
         <div class="admin-preparation-summary">
             <article class="admin-preparation-progress-card">
@@ -44,6 +62,7 @@
                     / {{ order.expected_quantity }} {{ 'admin.order.preparation.progress.products'|trans }}
                     · <span data-admin-order-preparation-target="remainingTotal">{{ order.remaining_quantity }}</span> {{ 'admin.order.preparation.progress.remaining'|trans }}
                 </p>
+                <p class="admin-preparation-dates-status"><i class="fa-regular fa-calendar" aria-hidden="true"></i> <strong data-admin-order-preparation-target="missingDates">{{ order.missing_expiry_dates }}</strong> {{ 'admin.order.preparation.progress.missing_dates'|trans }}</p>
             </article>
             <article class="admin-preparation-customer-card">
                 <span><i class="fa-solid fa-user" aria-hidden="true"></i></span>
@@ -105,6 +124,10 @@
                             class="admin-preparation-item {{ item.complete ? 'is-complete' : '' }}"
                             data-admin-order-preparation-target="item"
                             data-item-id="{{ item.id }}"
+                            data-product-name="{{ item.name }}"
+                            data-product-reference="{{ item.reference }}"
+                            data-prepared-quantity="{{ item.prepared_quantity }}"
+                            data-expiry-date="{{ item.expiry_date }}"
                             data-quantity-url="{{ path('app_admin_orders_preparation_quantity', {id: order.id, itemId: item.id}) }}"
                         >
                             <span class="admin-preparation-item__image">
@@ -136,29 +159,47 @@
                                 >
                                 <button type="button" data-action="admin-order-preparation#adjustQuantity" data-admin-order-preparation-step-param="1" {{ not order.editable ? 'disabled' : '' }} aria-label="{{ 'admin.order.preparation.quantity.increase'|trans }}">+</button>
                             </div>
+                            <div class="admin-preparation-expiry">
+                                <label for="preparation-expiry-{{ item.id }}">{{ 'admin.order.preparation.expiry.label'|trans }} <b>*</b></label>
+                                <input id="preparation-expiry-{{ item.id }}" type="date" required value="{{ item.expiry_date }}" data-expiry-date data-action="change->admin-order-preparation#changeExpiryDate" {{ not order.editable ? 'disabled' : '' }}>
+                                <small>{{ 'admin.order.preparation.expiry.help'|trans }}</small>
+                            </div>
                         </div>
                     {% endfor %}
                 </div>
             </article>
         </div>
 
-        {% if order.editable %}
+        {% if order.editable or (order.exported and not order.notification_sent) %}
             <div class="admin-preparation-footer">
                 <div>
                     <strong>{{ 'admin.order.preparation.complete.title'|trans }}</strong>
-                    <small>{{ 'admin.order.preparation.complete.help'|trans }}</small>
+                    <small data-admin-order-preparation-target="completionHint">{{ 'admin.order.preparation.complete.help'|trans }}</small>
                 </div>
                 <button
                     type="button"
                     class="admin-action-button"
                     data-admin-order-preparation-target="finishButton"
                     data-action="admin-order-preparation#complete"
-                    {{ not order.complete ? 'disabled' : '' }}
+                    {{ not order.complete and not order.exported ? 'disabled' : '' }}
                 >
                     <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
-                    {{ 'admin.order.preparation.complete.action'|trans }}
+                    {{ (order.exported ? 'admin.order.preparation.complete.retry_mail' : 'admin.order.preparation.complete.action')|trans }}
                 </button>
             </div>
         {% endif %}
+
+        <dialog class="admin-preparation-review" data-admin-order-preparation-target="review">
+            <div class="admin-preparation-review__heading">
+                <h2>{{ 'admin.order.preparation.review.title'|trans }}</h2>
+                <p>{{ order.number }} · {{ order.customer }}</p>
+                <p>{{ 'admin.order.preparation.review.subtitle'|trans }}</p>
+            </div>
+            <div class="admin-preparation-review__items" data-admin-order-preparation-target="reviewItems"></div>
+            <div class="admin-preparation-review__actions">
+                <button class="admin-secondary-button" type="button" data-action="admin-order-preparation#closeReview">{{ 'admin.order.preparation.review.back'|trans }}</button>
+                <button class="admin-action-button" type="button" data-admin-order-preparation-target="reviewConfirm" data-action="admin-order-preparation#confirmComplete">{{ 'admin.order.preparation.review.confirm'|trans }}</button>
+            </div>
+        </dialog>
     </section>
 {% endblock %}

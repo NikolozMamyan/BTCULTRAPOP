@@ -29,6 +29,9 @@ class SageOrderExport
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $sageResponse = null;
 
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $advNotificationSentAt = null;
+
     #[ORM\Column]
     private \DateTimeImmutable $sentAt;
 
@@ -98,6 +101,33 @@ class SageOrderExport
     public function getSentAt(): \DateTimeImmutable
     {
         return $this->sentAt;
+    }
+
+    public function getSageDocument(): ?string
+    {
+        $response = json_decode($this->sageResponse ?? '', true);
+
+        if (is_array($response)) {
+            foreach (['piece', 'numeroPiece', 'doPiece'] as $key) {
+                if (is_string($response[$key] ?? null) && trim($response[$key]) !== '') {
+                    return trim($response[$key]);
+                }
+            }
+        }
+
+        return preg_match('/\bBC\d+\b/u', $this->sageResponse ?? '', $matches) ? $matches[0] : null;
+    }
+
+    public function getAdvNotificationSentAt(): ?\DateTimeImmutable
+    {
+        return $this->advNotificationSentAt;
+    }
+
+    public function markAdvNotified(): self
+    {
+        $this->advNotificationSentAt = new \DateTimeImmutable();
+
+        return $this;
     }
 
     public function setSentAt(\DateTimeImmutable $sentAt): self
