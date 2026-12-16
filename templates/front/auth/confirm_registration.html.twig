@@ -1,0 +1,43 @@
+{% extends 'front/base.html.twig' %}
+
+{% block title %}{{ 'auth.register.confirm.title'|trans }} | ULTRAPOP{% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
+{% block head_tracking %}
+    {{ parent() }}
+    <meta name="turbo-cache-control" content="no-cache">
+{% endblock %}
+
+{% block main %}
+    <section class="auth-reset-page">
+        <div class="auth-reset-shell max-w-5xl mx-auto px-5">
+            <article class="auth-reset-card">
+                <a class="auth-reset-card__back" href="{{ path('app_front_profil', return_to ? {return_to: return_to, _fragment: 'inscription'} : {_fragment: 'inscription'}) }}">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    {{ 'auth.register.confirm.back'|trans }}
+                </a>
+
+                <h1>{{ 'auth.register.confirm.title'|trans }}</h1>
+                <p>{{ 'auth.register.confirm.instructions'|trans({'%email%': email}) }}</p>
+
+                {% for message in app.flashes('error') %}
+                    <div class="profile-flash profile-flash--error" role="alert">{{ message|trans }}</div>
+                {% endfor %}
+
+                <form class="auth-reset-form" action="{{ path('app_auth_confirm_registration') }}" method="post">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('auth_confirm_registration') }}">
+                    <label class="profile-auth__field">
+                        <span>{{ 'auth.register.confirm.code'|trans }}</span>
+                        <span class="profile-auth__input">
+                            <i class="fa-solid fa-key"></i>
+                            <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
+                        </span>
+                    </label>
+                    <button type="submit" class="profile-auth__submit">
+                        <span>{{ 'auth.register.confirm.submit'|trans }}</span>
+                        <i class="fa-solid fa-check"></i>
+                    </button>
+                </form>
+            </article>
+        </div>
+    </section>
+{% endblock %}

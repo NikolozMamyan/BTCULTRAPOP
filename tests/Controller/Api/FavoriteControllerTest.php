@@ -4,6 +4,7 @@ namespace App\Tests\Controller\Api;
 
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Mime\Email;
 
 final class FavoriteControllerTest extends WebTestCase
 {
@@ -34,6 +35,16 @@ final class FavoriteControllerTest extends WebTestCase
                 'accept_terms' => '1',
             ]);
 
+            self::assertResponseRedirects('/auth/confirmer-inscription', 303);
+            $verificationEmail = self::getMailerMessage();
+            self::assertInstanceOf(Email::class, $verificationEmail);
+            self::assertSame(1, preg_match('/\b([0-9]{6})\b/', (string) $verificationEmail->getTextBody(), $matches));
+            $confirmation = $client->followRedirect();
+            $confirmationToken = $confirmation->filter('form[action="/auth/confirmer-inscription"] input[name="_csrf_token"]')->attr('value');
+            $client->request('POST', '/auth/confirmer-inscription', [
+                '_csrf_token' => $confirmationToken,
+                'code' => $matches[1],
+            ]);
             self::assertResponseRedirects('/profil');
 
             $shop = $client->request('GET', '/boutique');

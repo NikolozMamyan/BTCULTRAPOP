@@ -20,3 +20,11 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '1 minute'
+        registration_ip:
+            policy: sliding_window
+            limit: 6
+            interval: '15 minutes'
+        registration_email:
+            policy: sliding_window
+            limit: 3
+            interval: '1 hour'

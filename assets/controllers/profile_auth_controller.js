@@ -8,7 +8,7 @@ export default class extends Controller {
         this.resizeHandler = () => this.updateHeight();
         window.addEventListener('resize', this.resizeHandler);
 
-        this.show('login');
+        this.show(window.location.hash === '#inscription' ? 'register' : 'login');
         this.heightTimer = window.setTimeout(() => this.updateHeight(), 150);
 
         if (document.fonts?.ready) {

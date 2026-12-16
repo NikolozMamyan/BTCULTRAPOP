@@ -8,8 +8,10 @@ use App\Repository\UserRepository;
 use App\Security\UserSessionManager;
 use App\Service\Mailer\SimpleMailerService;
 use App\Service\PasswordResetManager;
+use App\Service\RegistrationManager;
 use App\Service\StorefrontReturnUrlResolver;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\VisitorEventRecorder;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -17,9 +19,11 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\RateLimiter\RateLimit;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Route('/auth')]
 final class AuthController extends AbstractController
@@ -177,21 +181,25 @@ final class AuthController extends AbstractController
     #[Route('/register', name: 'app_auth_register', methods: ['POST'])]
     public function register(
         Request $request,
-        EntityManagerInterface $entityManager,
         UserRepository $users,
         UserPasswordHasherInterface $passwordHasher,
-        UserSessionManager $userSessionManager,
         ValidatorInterface $validator,
-        SimpleMailerService $mailer,
+        RegistrationManager $registration,
         LoggerInterface $logger,
         StorefrontReturnUrlResolver $returnUrlResolver,
-    ): RedirectResponse {
+        TranslatorInterface $translator,
+    ): Response {
         $returnTo = $returnUrlResolver->sanitize($request->request->getString('return_to'));
 
         if (!$this->isCsrfTokenValid('auth_register', $request->request->getString('_csrf_token'))) {
             $this->addFlash('error', 'auth.flash.invalid_csrf');
 
             return $this->redirectToProfile($returnTo);
+        }
+
+        $limit = $registration->consumeAttempt($request->getClientIp());
+        if (!$limit->isAccepted()) {
+            return $this->registrationRateLimited($request, $limit, $translator);
         }
 
         if (!$request->request->getBoolean('accept_terms')) {
@@ -244,8 +252,71 @@ final class AuthController extends AbstractController
             return $this->redirectToProfile($returnTo);
         }
 
-        $entityManager->persist($user);
-        $entityManager->flush();
+        try {
+            $limit = $registration->sendCode($request->getSession(), $user, $address, $returnTo);
+        } catch (TransportExceptionInterface $exception) {
+            $logger->error('Unable to send the registration confirmation code.', ['exception' => $exception]);
+            $this->addFlash('error', 'auth.register.confirm.send_failed');
+
+            return $this->redirectToRegistration($returnTo);
+        }
+
+        if (!$limit->isAccepted()) {
+            return $this->registrationRateLimited($request, $limit, $translator);
+        }
+
+        return $this->redirectToRoute('app_auth_confirm_registration', status: Response::HTTP_SEE_OTHER);
+    }
+
+    #[Route('/confirmer-inscription', name: 'app_auth_confirm_registration', methods: ['GET', 'POST'])]
+    public function confirmRegistration(
+        Request $request,
+        RegistrationManager $registration,
+        UserSessionManager $userSessionManager,
+        SimpleMailerService $mailer,
+        LoggerInterface $logger,
+    ): Response {
+        $session = $request->getSession();
+        $pending = $registration->pending($session);
+        if (null === $pending) {
+            $this->addFlash('error', 'auth.register.confirm.expired');
+
+            return $this->redirectToRegistration('');
+        }
+
+        $returnTo = $pending['return_to'];
+        if (!$request->isMethod('POST')) {
+            return $this->render('front/auth/confirm_registration.html.twig', [
+                'email' => $pending['email'],
+                'return_to' => $returnTo,
+            ], new Response(headers: ['Cache-Control' => 'private, no-store']));
+        }
+
+        if (!$this->isCsrfTokenValid('auth_confirm_registration', $request->request->getString('_csrf_token'))) {
+            $this->addFlash('error', 'auth.flash.invalid_csrf');
+
+            return $this->redirectToRoute('app_auth_confirm_registration', status: Response::HTTP_SEE_OTHER);
+        }
+
+        try {
+            $user = $registration->confirm($session, $request->request->getString('code'));
+        } catch (UniqueConstraintViolationException) {
+            $this->addFlash('error', 'auth.flash.email_exists');
+
+            return $this->redirectToProfile($returnTo);
+        }
+
+        if (null === $user) {
+            if (null === $registration->pending($session)) {
+                $this->addFlash('error', 'auth.register.confirm.expired');
+
+                return $this->redirectToRegistration($returnTo);
+            }
+
+            $this->addFlash('error', 'auth.register.confirm.invalid_code');
+
+            return $this->redirectToRoute('app_auth_confirm_registration', status: Response::HTTP_SEE_OTHER);
+        }
 
         try {
             $mailer->sendTemplateMessage(
@@ -300,6 +371,30 @@ final class AuthController extends AbstractController
         return $this->redirectToRoute('app_front_profil', '' === $returnTo ? [] : [
             'return_to' => $returnTo,
         ]);
+    }
+
+    private function redirectToRegistration(string $returnTo): RedirectResponse
+    {
+        return $this->redirectToRoute('app_front_profil', array_filter([
+            'return_to' => $returnTo,
+            '_fragment' => 'inscription',
+        ]), Response::HTTP_SEE_OTHER);
+    }
+
+    private function registrationRateLimited(Request $request, RateLimit $limit, TranslatorInterface $translator): Response
+    {
+        $request->attributes->set(VisitorEventRecorder::TYPE_ATTRIBUTE, 'rate_limited');
+        $retryAfter = max(1, $limit->getRetryAfter()->getTimestamp() - time());
+
+        return new Response(
+            $translator->trans('bot_protection.too_many_requests', ['%seconds%' => $retryAfter]),
+            Response::HTTP_TOO_MANY_REQUESTS,
+            [
+                'Cache-Control' => 'private, no-store',
+                'Content-Type' => 'text/plain; charset=UTF-8',
+                'Retry-After' => (string) $retryAfter,
+            ],
+        );
     }
 
     private function redirectToStorefrontTarget(string $returnTo, string $fallbackRoute): RedirectResponse

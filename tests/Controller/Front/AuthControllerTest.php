@@ -11,6 +11,9 @@ use App\Service\CartManager;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\TraceableAdapter;
+use Symfony\Component\Mime\Email;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final class AuthControllerTest extends WebTestCase
@@ -118,7 +121,33 @@ final class AuthControllerTest extends WebTestCase
         self::assertSelectorTextContains('.profile-flash--error', 'conditions générales de vente');
     }
 
-    public function testRegistrationSendsAWelcomeEmail(): void
+    public function testRepeatedRegistrationAttemptsFromTheSameIpAreLimited(): void
+    {
+        $client = static::createClient([], ['REMOTE_ADDR' => '192.0.2.63']);
+        $client->disableReboot();
+        static::getContainer()->set('cache.rate_limiter', new TraceableAdapter(new class extends ArrayAdapter {
+            public function reset(): void
+            {
+                // Keep the counters between requests, as the production cache does.
+            }
+        }));
+        $crawler = $client->request('GET', '/profil');
+        self::assertResponseIsSuccessful();
+        $token = $crawler->filter('form[action="/auth/register"] input[name="_csrf_token"]')->attr('value');
+
+        for ($attempt = 0; $attempt < 6; ++$attempt) {
+            $client->request('POST', '/auth/register', ['_csrf_token' => $token]);
+            self::assertResponseRedirects('/profil');
+        }
+
+        $client->request('POST', '/auth/register', ['_csrf_token' => $token]);
+
+        self::assertResponseStatusCodeSame(429);
+        self::assertResponseHasHeader('Retry-After');
+        self::assertEmailCount(0);
+    }
+
+    public function testRegistrationCreatesTheAccountOnlyAfterEmailConfirmation(): void
     {
         $client = static::createClient();
         $this->skipIfDatabaseIsUnavailable();
@@ -126,6 +155,8 @@ final class AuthControllerTest extends WebTestCase
         $email = sprintf('welcome-%s@example.com', bin2hex(random_bytes(4)));
         $crawler = $client->request('GET', '/profil');
         $token = $crawler->filter('form[action="/auth/register"] input[name="_csrf_token"]')->attr('value');
+        $connection = static::getContainer()->get(Connection::class);
+        \assert($connection instanceof Connection);
 
         try {
             $client->request('POST', '/auth/register', [
@@ -141,7 +172,35 @@ final class AuthControllerTest extends WebTestCase
                 'accept_terms' => '1',
             ]);
 
+            self::assertResponseRedirects('/auth/confirmer-inscription', 303);
+            self::assertFalse($connection->fetchOne('SELECT id FROM app_user WHERE email = ?', [$email]));
+            self::assertEmailCount(1);
+            $verificationEmail = self::getMailerMessage();
+            self::assertInstanceOf(Email::class, $verificationEmail);
+            self::assertEmailHeaderSame($verificationEmail, 'To', $email);
+            self::assertSame(1, preg_match('/\b([0-9]{6})\b/', (string) $verificationEmail->getTextBody(), $matches));
+            $code = $matches[1];
+
+            $confirmation = $client->followRedirect();
+            $confirmationToken = $confirmation->filter('form[action="/auth/confirmer-inscription"] input[name="_csrf_token"]')->attr('value');
+            $client->request('POST', '/auth/confirmer-inscription', [
+                '_csrf_token' => $confirmationToken,
+                'code' => '000000' === $code ? '111111' : '000000',
+            ]);
+
+            self::assertResponseRedirects('/auth/confirmer-inscription', 303);
+            self::assertFalse($connection->fetchOne('SELECT id FROM app_user WHERE email = ?', [$email]));
+            self::assertEmailCount(0);
+            $client->followRedirect();
+            self::assertSelectorTextContains('.profile-flash--error', 'Le code est incorrect');
+
+            $client->request('POST', '/auth/confirmer-inscription', [
+                '_csrf_token' => $confirmationToken,
+                'code' => $code,
+            ]);
+
             self::assertResponseRedirects('/profil');
+            self::assertSame(1, (int) $connection->fetchOne('SELECT verified FROM app_user WHERE email = ?', [$email]));
             self::assertEmailCount(1);
 
             $message = self::getMailerMessage();
@@ -149,9 +208,11 @@ final class AuthControllerTest extends WebTestCase
             self::assertEmailHeaderSame($message, 'To', $email);
             self::assertEmailHeaderSame($message, 'Subject', 'Bienvenue dans la communauté ULTRAPOP');
             self::assertEmailHtmlBodyContains($message, 'Bienvenue Nina');
+
+            $client->request('POST', '/auth/confirmer-inscription', ['_csrf_token' => $confirmationToken, 'code' => $code]);
+            self::assertResponseRedirects('/profil#inscription', 303);
+            self::assertEmailCount(0);
         } finally {
-            $connection = static::getContainer()->get(Connection::class);
-            \assert($connection instanceof Connection);
             $connection->delete('app_user', ['email' => $email]);
         }
     }
