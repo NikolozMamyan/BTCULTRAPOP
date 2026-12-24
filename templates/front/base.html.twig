@@ -54,6 +54,9 @@
         data-cart-empty-title="{{ 'overlay.cart_empty_title'|trans }}"
         data-cart-empty-text="{{ 'overlay.cart_empty_text'|trans }}"
         data-cart-empty-action="{{ 'overlay.discover_shop'|trans }}"
+        data-cart-remove-label="{{ 'cart.remove_item'|trans }}"
+        data-cart-quantity-less="{{ 'product.quantity_less'|trans }}"
+        data-cart-quantity-more="{{ 'product.quantity_more'|trans }}"
         data-carousel-go-to="{{ 'home.carousel.go_to'|trans }}"
     >
         {% include 'front/components/navigation/_announcement.html.twig' %}
@@ -75,9 +78,9 @@
         </main>
 
         {% include 'front/components/overlay/_search.html.twig' %}
-        {% include 'front/components/overlay/_page_skeleton.html.twig' %}
         {% include 'front/components/overlay/_product_preview.html.twig' %}
         {% include 'front/components/overlay/_cart_drawer.html.twig' %}
+        {% include 'front/components/overlay/_cart_dock.html.twig' %}
         {% include 'front/components/overlay/_toast.html.twig' %}
         {% if promotional_popup %}
             {% include 'front/components/overlay/_visitor_promo_popup.html.twig' with {popup: promotional_popup} only %}

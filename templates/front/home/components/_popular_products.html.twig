@@ -1,4 +1,4 @@
-<section class="home-products max-w-7xl mx-auto px-5 mt-16 reveal">
+<section class="home-products max-w-7xl mx-auto px-5 mt-12 md:mt-16">
     <div class="flex items-end justify-between mb-7">
         <h2 class="font-display text-3xl md:text-4xl font-extrabold">{{ 'home.popular.title'|trans }}</h2>
         <a href="{{ path('app_front_boutique') }}" class="hidden sm:inline-flex items-center gap-2 text-sm font-bold text-text-dark hover:text-primary transition-colors">{{ 'common.see_all'|trans }} <i class="fa-solid fa-arrow-right"></i></a>
@@ -7,7 +7,7 @@
     {% if home_products|default([]) %}
         <div class="shop-products-grid home-products-grid">
             {% for product in home_products %}
-                {% include 'front/boutique/_product_card.html.twig' with {product: product} only %}
+                {% include 'front/boutique/_product_card.html.twig' with {product: product, quantity_selector: true} only %}
             {% endfor %}
         </div>
     {% else %}

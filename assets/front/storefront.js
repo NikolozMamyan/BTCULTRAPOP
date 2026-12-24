@@ -1,38 +1,6 @@
 let disposeCurrentPage = () => {};
-let pageSkeletonVisibleAt = 0;
-let pageSkeletonTimer;
 
-function showPageSkeleton() {
-    const skeleton = document.getElementById('page-transition-skeleton');
-
-    if (!skeleton) {
-        return;
-    }
-
-    window.clearTimeout(pageSkeletonTimer);
-    pageSkeletonVisibleAt = Date.now();
-    skeleton.setAttribute('aria-hidden', 'false');
-    skeleton.classList.add('is-visible');
-    document.body.classList.add('is-page-loading');
-}
-
-function hidePageSkeleton(force = false) {
-    const skeleton = document.getElementById('page-transition-skeleton');
-
-    if (!skeleton) {
-        return;
-    }
-
-    const elapsed = Date.now() - pageSkeletonVisibleAt;
-    const delay = force ? 0 : Math.max(0, 320 - elapsed);
-
-    window.clearTimeout(pageSkeletonTimer);
-    pageSkeletonTimer = window.setTimeout(() => {
-        skeleton.classList.remove('is-visible');
-        skeleton.setAttribute('aria-hidden', 'true');
-        document.body.classList.remove('is-page-loading');
-    }, delay);
-}
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function initializeStorefront() {
     const app = document.getElementById('storefront-app');
@@ -165,15 +133,32 @@ function initializeStorefront() {
         setBodyLocked(true);
     };
 
+    const cartDrawer = document.getElementById('cart-drawer');
+    let cartOpener = null;
+
     const closeCart = () => {
+        if (!cartDrawer?.classList.contains('open')) {
+            return;
+        }
+
         document.getElementById('cart-overlay')?.classList.add('hidden');
-        document.getElementById('cart-drawer')?.classList.remove('open');
+        cartDrawer.classList.remove('open');
+        cartDrawer.inert = true;
         setBodyLocked(false);
+        cartOpener?.focus({ preventScroll: true });
+        cartOpener = null;
     };
 
     const openCart = () => {
+        if (!cartDrawer || cartDrawer.classList.contains('open')) {
+            return;
+        }
+
+        cartOpener = document.activeElement;
         document.getElementById('cart-overlay')?.classList.remove('hidden');
-        document.getElementById('cart-drawer')?.classList.add('open');
+        cartDrawer.inert = false;
+        cartDrawer.classList.add('open');
+        cartDrawer.querySelector('.cart-drawer__close')?.focus({ preventScroll: true });
         setBodyLocked(true);
     };
 
@@ -391,7 +376,7 @@ function initializeStorefront() {
 
     const resetCarouselTimer = () => {
         window.clearInterval(carouselTimer);
-        if (document.getElementById('carousel-track')) {
+        if (document.getElementById('carousel-track') && carouselSlideCount() > 1 && !reducedMotion.matches) {
             carouselTimer = window.setInterval(() => goToSlide(slideIndex + 1), 5500);
         }
     };
@@ -405,8 +390,16 @@ function initializeStorefront() {
         const count = carouselSlideCount();
         slideIndex = ((index % count) + count) % count;
         track.style.transform = `translateX(-${slideIndex * 100}%)`;
+        markActiveSlide();
         renderCarouselDots();
         resetCarouselTimer();
+    };
+
+    const markActiveSlide = () => {
+        document.querySelectorAll('#carousel-track .carousel-slide').forEach((slide, index) => {
+            slide.classList.toggle('is-active', index === slideIndex);
+            slide.inert = index !== slideIndex;
+        });
     };
 
     const carouselSlideCount = () => Math.max(document.querySelectorAll('#carousel-track .carousel-slide').length, 1);
@@ -453,7 +446,14 @@ function initializeStorefront() {
         });
 
         document.querySelectorAll('[data-hide-on-error]').forEach((image) => {
-            on(image, 'error', () => image.remove(), { once: true });
+            const remove = () => (image.closest('[data-hide-wrapper]') || image).remove();
+
+            if (image.complete && image.currentSrc && image.naturalWidth === 0) {
+                remove();
+                return;
+            }
+
+            on(image, 'error', remove, { once: true });
         });
     };
 
@@ -521,7 +521,12 @@ function initializeStorefront() {
         }
     }, { passive: true });
 
+    const carousel = document.querySelector('.home-hero__viewport');
+    on(carousel, 'pointerenter', () => window.clearInterval(carouselTimer));
+    on(carousel, 'pointerleave', resetCarouselTimer);
+
     bindFallbacks();
+    markActiveSlide();
     renderCarouselDots();
     resetCarouselTimer();
     triggerReveals();
@@ -543,36 +548,28 @@ function initializeStorefront() {
         document.getElementById('product-preview')?.classList.add('hidden');
         document.getElementById('product-preview')?.classList.remove('open');
         document.getElementById('cart-overlay')?.classList.add('hidden');
-        document.getElementById('cart-drawer')?.classList.remove('open');
+        cartDrawer?.classList.remove('open');
+
+        if (cartDrawer) {
+            cartDrawer.inert = true;
+        }
     };
 }
 
 function bootStorefront() {
     disposeCurrentPage();
     disposeCurrentPage = initializeStorefront();
+    window.Turbo?.setProgressBarDelay(120);
 }
 
 document.addEventListener('turbo:load', bootStorefront);
-document.addEventListener('turbo:before-visit', (event) => {
-    const targetUrl = new URL(event.detail.url);
-    const currentUrl = new URL(window.location.href);
-    const samePageAnchor = targetUrl.origin === currentUrl.origin
-        && targetUrl.pathname === currentUrl.pathname
-        && targetUrl.search === currentUrl.search
-        && targetUrl.hash !== '';
-
-    if (!samePageAnchor) {
-        showPageSkeleton();
-    }
+document.addEventListener('turbo:before-visit', () => document.documentElement.classList.add('is-page-changing'));
+document.addEventListener('turbo:load', () => {
+    window.setTimeout(() => document.documentElement.classList.remove('is-page-changing'), 260);
 });
-document.addEventListener('turbo:submit-start', showPageSkeleton);
-document.addEventListener('turbo:render', hidePageSkeleton);
-document.addEventListener('turbo:load', hidePageSkeleton);
-document.addEventListener('turbo:submit-end', hidePageSkeleton);
 document.addEventListener('turbo:before-cache', () => {
     disposeCurrentPage();
     disposeCurrentPage = () => {};
-    hidePageSkeleton(true);
 });
 
 if (document.readyState === 'loading') {

@@ -279,12 +279,14 @@ final class ProductRepository extends ServiceEntityRepository
      */
     public function findRelatedForStorefront(Product $product, int $limit = 3): array
     {
-        return $this->createStorefrontQueryBuilder('related')
+        // Joining images would make the limit count image rows instead of products.
+        return $this->createStorefrontQueryBuilder('related', false)
             ->andWhere('related.id != :id')
             ->andWhere('related.category = :category OR related.license = :license')
             ->setParameter('id', $product->getId())
             ->setParameter('category', $product->getCategory())
             ->setParameter('license', $product->getLicense())
+            ->andWhere('related.quantity > 0')
             ->orderBy('related.quantity', 'DESC')
             ->addOrderBy('related.name', 'ASC')
             ->setMaxResults($limit)

@@ -67,21 +67,6 @@
 {% block storefront_data %}data-page="product"{% endblock %}
 
 {% block main %}
-    <header class="product-hero" style="--product-hero-image: url('{{ product.img }}')">
-        <div class="product-hero__overlay"></div>
-        <div class="product-hero__content max-w-7xl mx-auto px-5">
-            <p>
-                <a href="{{ path('app_front_home') }}">{{ 'common.home'|trans }}</a>
-                <i class="fa-solid fa-chevron-right"></i>
-                <a href="{{ path('app_front_boutique') }}">{{ 'common.shop'|trans }}</a>
-                <i class="fa-solid fa-chevron-right"></i>
-                {{ product.name }}
-            </p>
-            <span>{{ product.cat }}</span>
-            <h1>{{ product.name }}</h1>
-        </div>
-    </header>
-
     <div
         class="product-page max-w-7xl mx-auto px-5"
         data-controller="product-detail ecommerce"
@@ -90,20 +75,25 @@
         data-ecommerce-event-value="view_item"
         data-ecommerce-ecommerce-value="{{ view_item_analytics|json_encode|e('html_attr') }}"
     >
-        <nav class="product-page__navigation" aria-label="{{ 'product.back_results'|trans }}">
+        <nav class="product-page__navigation" aria-label="{{ 'product.breadcrumb'|trans }}">
             <a
                 href="{{ path('app_front_boutique') }}"
                 class="product-page__back"
                 data-action="product-detail#goBack"
             >
-                <span class="product-page__back-icon" aria-hidden="true">
-                    <i class="fa-solid fa-arrow-left"></i>
-                </span>
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                 <span>{{ 'product.back_results'|trans }}</span>
             </a>
+            <ol class="product-page__breadcrumb">
+                <li><a href="{{ path('app_front_boutique') }}">{{ 'common.shop'|trans }}</a></li>
+                {% if product.category_slug %}
+                    <li><a href="{{ path('app_front_category', {slug: product.category_slug}) }}">{{ product.cat }}</a></li>
+                {% endif %}
+                <li aria-current="page">{{ product.short_name }}</li>
+            </ol>
         </nav>
 
-        <article class="product-detail">
+        <article class="product-detail" data-tone="{{ product.license_slug }}">
             <div class="product-detail__gallery">
                 <div class="product-detail__visual">
                     {% if product.tag %}
@@ -127,31 +117,22 @@
                             class="product-detail__thumbnail {{ loop.first ? 'is-active' : '' }}"
                             aria-label="{{ loop.first ? 'product.main_image'|trans : 'product.gallery.thumbnail'|trans({'%position%': loop.index}) }}"
                             data-product-detail-target="thumbnail"
+                            data-hide-wrapper
                             data-product-detail-image-param="{{ image.src }}"
                             data-product-detail-alt-param="{{ image.alt }}"
                             data-action="product-detail#selectImage"
                         >
-                            <img src="{{ image.src }}" alt="" width="80" height="80" loading="lazy" decoding="async">
+                            <img src="{{ image.src }}" alt="" width="80" height="80" loading="lazy" decoding="async" data-hide-on-error>
                         </button>
                     {% endfor %}
                 </div>
             </div>
 
             <div class="product-detail__content">
-                <div class="product-detail__badges">
-                    <span>{{ product.cat }}</span>
-                    <span class="{{ product.in_stock ? 'is-stock' : 'is-out-of-stock' }}">
-                        <i class="fa-solid {{ product.in_stock ? 'fa-circle-check' : 'fa-circle-xmark' }}"></i>
-                        {{ product.in_stock ? 'product.in_stock'|trans : 'product.out_of_stock'|trans }}
-                    </span>
-                </div>
-
-                <h2>{{ product.name }}</h2>
-
-                <div class="product-detail__meta">
-                    <span><i class="fa-solid fa-clapperboard"></i> {{ product.license }}</span>
-                    <span><i class="fa-solid fa-barcode"></i> {{ product.reference }}</span>
-                </div>
+                {% if product.license_slug %}
+                    <a class="product-detail__license" href="{{ path('app_front_license', {slug: product.license_slug}) }}">{{ product.license }}</a>
+                {% endif %}
+                <h1>{{ product.short_name }}</h1>
 
                 <div class="product-detail__price">
                     <strong>{{ product.price|number_format(2, ',', ' ') }} €</strong>
@@ -159,14 +140,9 @@
                         <del>{{ product.old|number_format(2, ',', ' ') }} €</del>
                         <span>-{{ (((product.old - product.price) / product.old) * 100)|round }}%</span>
                     {% endif %}
-                </div>
-
-                <div class="product-detail__stock {{ product.in_stock ? 'is-in-stock' : 'is-out-of-stock' }}">
-                    <i class="fa-solid {{ product.in_stock ? 'fa-bolt' : 'fa-circle-xmark' }}"></i>
-                    <div>
-                        <strong>{{ product.in_stock ? 'product.available_now'|trans : 'product.unavailable_now'|trans }}</strong>
-                        <span>{{ product.in_stock ? 'product.shipping_note'|trans : 'product.unavailable_note'|trans }}</span>
-                    </div>
+                    <em class="product-detail__availability {{ product.in_stock ? 'is-in-stock' : 'is-out-of-stock' }}">
+                        {{ product.in_stock ? 'product.in_stock'|trans : 'product.out_of_stock'|trans }}
+                    </em>
                 </div>
 
                 <p class="product-detail__description">{{ product.description ?: 'product.description'|trans({'%name%': product.name}) }}</p>
@@ -199,11 +175,21 @@
                     </button>
                 </div>
 
-                <div class="product-detail__benefits">
-                    <span><i class="fa-solid fa-truck-fast"></i> {{ 'product.fast_delivery'|trans }}</span>
-                    <span><i class="fa-solid fa-lock"></i> {{ 'product.secure_payment'|trans }}</span>
-                    <span><i class="fa-solid fa-clapperboard"></i> {{ 'product.official_license'|trans }}</span>
-                </div>
+                <ul class="product-detail__benefits">
+                    <li>
+                        <i class="fa-solid fa-truck-fast" aria-hidden="true"></i>
+                        {{ 'product.shipping_free_from'|trans({'%amount%': (shipping_quote.freeShippingThresholdCents / 100)|number_format(0, ',', ' ') ~ ' €'}) }}
+                    </li>
+                    {% if shipping_quote.minimumOrderCents > 0 %}
+                        <li>
+                            <i class="fa-solid fa-basket-shopping" aria-hidden="true"></i>
+                            {{ 'product.minimum_order'|trans({'%amount%': (shipping_quote.minimumOrderCents / 100)|number_format(0, ',', ' ') ~ ' €'}) }}
+                        </li>
+                    {% endif %}
+                    <li><i class="fa-solid fa-lock" aria-hidden="true"></i> {{ 'product.secure_payment'|trans }}</li>
+                    <li><i class="fa-solid fa-certificate" aria-hidden="true"></i> {{ 'product.official_license'|trans }}</li>
+                </ul>
+                <p class="product-detail__reference">{{ 'product.reference'|trans({'%reference%': product.reference}) }}</p>
             </div>
         </article>
 
@@ -215,7 +201,7 @@
             inert
         >
             <div class="product-mobile-purchase__summary">
-                <small>{{ product.name }}</small>
+                <small>{{ product.short_name }}</small>
                 <strong>{{ product.price|number_format(2, ',', ' ') }} €</strong>
             </div>
             {% if product.in_stock %}
@@ -370,14 +356,13 @@
         <section class="product-related">
             <div class="product-related__heading">
                 <div>
-                    <span>{{ 'product.related_eyebrow'|trans }}</span>
                     <h2>{{ 'product.related'|trans }}</h2>
                 </div>
                 <a href="{{ path('app_front_boutique') }}">{{ 'common.see_all'|trans }} <i class="fa-solid fa-arrow-right"></i></a>
             </div>
             <div class="shop-products-grid">
                 {% for related_product in related_products %}
-                    {% include 'front/boutique/_product_card.html.twig' with {product: related_product} only %}
+                    {% include 'front/boutique/_product_card.html.twig' with {product: related_product, quantity_selector: true} only %}
                 {% endfor %}
             </div>
         </section>

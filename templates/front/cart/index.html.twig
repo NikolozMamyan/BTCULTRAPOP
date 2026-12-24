@@ -14,17 +14,16 @@
         ></div>
     {% endif %}
 
-    <section class="bg-bg-light border-b border-border-c">
-        <div class="max-w-7xl mx-auto px-5 py-8">
-            <p class="text-xs text-text-light font-semibold mb-2">
-                <a href="{{ path('app_front_home') }}" class="hover:text-primary">{{ 'common.home'|trans }}</a>
-                <i class="fa-solid fa-chevron-right text-[8px] mx-2"></i> {{ 'common.cart'|trans }}
-            </p>
-            <h1 class="font-display text-3xl md:text-4xl font-extrabold">{{ 'cart.title'|trans }}</h1>
-        </div>
-    </section>
+    <section class="cart-page max-w-7xl mx-auto px-5" data-cart-page>
+        <header class="cart-page__header">
+            <h1>{{ 'cart.title'|trans }}</h1>
+            <ol class="cart-steps" data-cart-filled-only {{ cart.empty ? 'hidden' : '' }} aria-label="{{ 'cart.steps.label'|trans }}">
+                <li aria-current="step">{{ 'cart.steps.cart'|trans }}</li>
+                <li>{{ 'cart.steps.payment'|trans }}</li>
+                <li>{{ 'cart.steps.confirmation'|trans }}</li>
+            </ol>
+        </header>
 
-    <section class="cart-page max-w-7xl mx-auto px-5 py-10 md:py-16">
         {% if resumed_order_number|default(null) %}
             <aside class="cart-resumed-order" role="status">
                 <span class="cart-resumed-order__icon"><i class="fa-solid fa-rotate-left"></i></span>
@@ -36,6 +35,24 @@
             </aside>
         {% endif %}
 
+            {% for message in app.flashes('promo_success') %}
+                <div class="cart-promo-flash cart-promo-flash--success">
+                    <i class="fa-solid fa-circle-check"></i>
+                    {{ message|trans }}
+                </div>
+            {% endfor %}
+            {% for message in app.flashes('promo_error') %}
+                <div class="cart-promo-flash cart-promo-flash--error">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                    {{ message|trans }}
+                </div>
+            {% endfor %}
+            {% for message in app.flashes('error') %}
+                <div class="cart-promo-flash cart-promo-flash--error">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                    {{ message|trans }}
+                </div>
+            {% endfor %}
         <div
             id="cart-minimum-order"
             class="cart-minimum-order {{ cart.minimumOrderReached or cart.empty ? 'hidden' : '' }}"
@@ -46,7 +63,6 @@
                 <i class="fa-solid fa-basket-shopping"></i>
             </span>
             <div class="cart-minimum-order__content">
-                <span class="cart-minimum-order__eyebrow">{{ 'cart.minimum_order.eyebrow'|trans }}</span>
                 <h2 id="cart-minimum-order-title">{{ cart.minimumOrderTitle }}</h2>
                 <p>{{ 'cart.minimum_order.explanation'|trans }}</p>
                 <div
@@ -73,17 +89,14 @@
             </div>
             <a href="{{ path('app_front_boutique') }}" class="cart-minimum-order__action" data-continue-shopping>
                 {{ 'cart.minimum_order.action'|trans }}
-                <i class="fa-solid fa-arrow-right"></i>
             </a>
         </div>
 
-        <div class="cart-page__layout">
+        <div class="cart-page__layout {{ cart.empty ? 'is-empty' : '' }}">
+            <div class="cart-page__main">
             <section class="cart-page__panel" aria-label="{{ 'cart.title'|trans }}">
                 <div class="cart-page__panel-head">
-                    <div>
-                        <span>{{ 'cart.items'|trans }}</span>
-                        <strong class="cart-count">{{ cart.totalQuantity }}</strong>
-                    </div>
+                    <h2>{{ 'cart.items'|trans }} <strong class="cart-count">{{ cart.totalQuantity }}</strong></h2>
                     <a href="{{ path('app_front_boutique') }}" data-continue-shopping>{{ 'cart.continue_shopping'|trans }}</a>
                 </div>
 
@@ -105,7 +118,7 @@
                                 data-cart-item-id="{{ item.id }}"
                                 data-cart-remove-url="{{ item.removeUrl }}"
                             >
-                                <a class="cart-line__media" href="{{ item.productUrl ?: '#' }}">
+                                <a class="cart-line__media" data-tone="{{ item.licenseSlug }}" href="{{ item.productUrl ?: '#' }}">
                                     {% if item.image %}
                                         <img src="{{ item.image }}" alt="">
                                     {% else %}
@@ -114,23 +127,25 @@
                                 </a>
                                 <div class="cart-line__content">
                                     <div class="cart-line__top">
-                                        <a href="{{ item.productUrl ?: '#' }}">{{ item.name }}</a>
+                                        <a href="{{ item.productUrl ?: '#' }}" title="{{ item.name }}"><small>{{ item.license }}</small>{{ item.shortName }}</a>
                                         <button type="button" class="cart-line__remove" data-action="cart#remove" data-cart-url-param="{{ item.removeUrl }}" aria-label="{{ 'cart.remove_item'|trans }}">
                                             <i class="fa-solid fa-xmark"></i>
                                         </button>
                                     </div>
-                                    <span>{{ item.unitPriceFormatted }}</span>
                                     <div class="cart-line__bottom">
                                         <div class="cart-line__quantity">
-                                            <button type="button" data-action="cart#decrement" data-cart-url-param="{{ item.updateUrl }}" data-cart-quantity-param="{{ item.quantity }}" aria-label="-">
+                                            <button type="button" data-action="cart#decrement" data-cart-url-param="{{ item.updateUrl }}" data-cart-quantity-param="{{ item.quantity }}" aria-label="{{ 'product.quantity_less'|trans }}">
                                                 <i class="fa-solid fa-minus"></i>
                                             </button>
                                             <strong>{{ item.quantity }}</strong>
-                                            <button type="button" data-action="cart#increment" data-cart-url-param="{{ item.updateUrl }}" data-cart-quantity-param="{{ item.quantity }}" aria-label="+">
+                                            <button type="button" data-action="cart#increment" data-cart-url-param="{{ item.updateUrl }}" data-cart-quantity-param="{{ item.quantity }}" aria-label="{{ 'product.quantity_more'|trans }}">
                                                 <i class="fa-solid fa-plus"></i>
                                             </button>
                                         </div>
-                                        <strong>{{ item.totalFormatted }}</strong>
+                                        <span class="cart-line__price">
+                                            {% if item.quantity > 1 %}<small>{{ item.quantity }} × {{ item.unitPriceFormatted }}</small>{% endif %}
+                                            <strong>{{ item.totalFormatted }}</strong>
+                                        </span>
                                     </div>
                                 </div>
                             </article>
@@ -139,56 +154,35 @@
                 </div>
             </section>
 
-            <aside class="cart-page__summary" aria-label="{{ 'cart.summary'|trans }}">
-                <h2>{{ 'cart.summary'|trans }}</h2>
-                {% for message in app.flashes('promo_success') %}
-                    <div class="cart-promo-flash cart-promo-flash--success">
-                        <i class="fa-solid fa-circle-check"></i>
-                        {{ message|trans }}
+            {% if cart_suggestions|default([]) %}
+                <section class="cart-suggestions" aria-labelledby="cart-suggestions-title">
+                    <h2 id="cart-suggestions-title">{{ (cart.empty ? 'home.popular.title' : 'cart.suggestions.title')|trans }}</h2>
+                    <div class="cart-suggestions__list">
+                        {% for product in cart_suggestions %}
+                            <article class="cart-suggestion" data-tone="{{ product.license_slug }}" data-cart-suggestion>
+                                <a class="cart-suggestion__media" href="{{ path('app_front_product', {id: product.id, slug: product.slug}) }}" tabindex="-1" aria-hidden="true">
+                                    <img src="{{ product.img }}" alt="" width="120" height="120" loading="lazy" decoding="async">
+                                </a>
+                                <a class="cart-suggestion__name" href="{{ path('app_front_product', {id: product.id, slug: product.slug}) }}" title="{{ product.name }}">{{ product.short_name }}</a>
+                                <strong>{{ product.price|number_format(2, ',', ' ') }} €</strong>
+                                <button
+                                    type="button"
+                                    class="cart-suggestion__add"
+                                    data-action="cart#add"
+                                    data-cart-product-id-param="{{ product.id }}"
+                                    data-cart-quantity-param="1"
+                                    aria-label="{{ 'cart.suggestions.add'|trans({'%name%': product.name}) }}"
+                                >
+                                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                                </button>
+                            </article>
+                        {% endfor %}
                     </div>
-                {% endfor %}
-                {% for message in app.flashes('promo_error') %}
-                    <div class="cart-promo-flash cart-promo-flash--error">
-                        <i class="fa-solid fa-circle-exclamation"></i>
-                        {{ message|trans }}
-                    </div>
-                {% endfor %}
-                {% for message in app.flashes('error') %}
-                    <div class="cart-promo-flash cart-promo-flash--error">
-                        <i class="fa-solid fa-circle-exclamation"></i>
-                        {{ message|trans }}
-                    </div>
-                {% endfor %}
-                <div class="cart-page__shipping">
-                    {% include 'front/components/cart/_shipping_meter.html.twig' with {
-                        prefix: 'page',
-                        cart: cart
-                    } only %}
-                </div>
-                <dl>
-                    <div>
-                        <dt>{{ 'overlay.subtotal'|trans }}</dt>
-                        <dd id="cart-page-subtotal">{{ cart.subtotalFormatted }}</dd>
-                    </div>
-                    <div>
-                        <dt>{{ 'overlay.delivery'|trans }}</dt>
-                        <dd id="cart-page-shipping" class="{{ cart.shippingFree ? 'is-free' : '' }}">{{ cart.shippingDisplay }}</dd>
-                    </div>
-                    <div id="cart-page-discount-row" class="cart-promo-discount {{ cart.hasDiscount ? '' : 'hidden' }}">
-                        <dt><span id="cart-page-discount-label">{{ cart.discountLabel }}</span> <small id="cart-page-promo-code">{{ cart.promoCode }}</small></dt>
-                        <dd id="cart-page-discount">{{ cart.discountFormatted }}</dd>
-                    </div>
-                    <div class="cart-page__summary-total">
-                        <dt>{{ 'cart.total_tax_included'|trans }}</dt>
-                        <dd id="cart-page-total">{{ cart.totalFormatted }}</dd>
-                    </div>
-                </dl>
-                {% include 'front/components/cart/_promo_code.html.twig' with {
-                    prefix: 'page',
-                    variant: 'page',
-                    cart: cart
-                } only %}
-                {% if not cart.empty and checkout_form is defined %}
+                </section>
+            {% endif %}
+
+            {% if not cart.empty and checkout_form is defined %}
+                <section class="cart-page__panel cart-page__address" aria-labelledby="checkout-address-title" data-cart-filled-only>
                     {% set checkout_form_attr = {
                         id: 'checkout-address-form',
                         class: 'checkout-address-form',
@@ -202,13 +196,10 @@
                         }) %}
                     {% endif %}
                     {{ form_start(checkout_form, {attr: checkout_form_attr}) }}
-                        <div class="checkout-address-form__heading">
-                            <span><i class="fa-solid fa-truck-fast"></i></span>
-                            <div>
-                                <strong>{{ 'checkout.address.title'|trans }}</strong>
-                                <small>{{ checkout_address_saved ? 'checkout.address.saved_text'|trans : 'checkout.address.text'|trans }}</small>
-                            </div>
-                        </div>
+                        <header class="checkout-address-form__heading">
+                            <h2 id="checkout-address-title">{{ 'checkout.address.title'|trans }}</h2>
+                            <p>{{ checkout_address_saved ? 'checkout.address.saved_text'|trans : 'checkout.address.text'|trans }}</p>
+                        </header>
 
                         {{ form_errors(checkout_form) }}
 
@@ -295,26 +286,61 @@
 
                         {{ form_widget(checkout_form.countryCode) }}
                         {{ form_rest(checkout_form) }}
-
-                        <button
-                            type="submit"
-                            class="cart-page__checkout {{ cart.checkoutAllowed ? 'cart-page__checkout--enabled' : '' }}"
-                            data-cart-checkout-button
-                            {{ cart.checkoutAllowed ? '' : 'disabled' }}
-                        >
-                            <span id="cart-checkout-label">{{ cart.checkoutLabel }}</span>
-                            <i class="fa-solid fa-arrow-right"></i>
-                        </button>
-                        <p class="checkout-address-form__secure">
-                            <i class="fa-solid fa-lock"></i>
-                            {{ 'checkout.secure_note'|trans }}
-                        </p>
                     {{ form_end(checkout_form) }}
-                {% else %}
-                    <a href="{{ path('app_front_boutique') }}" class="cart-page__checkout cart-page__checkout--enabled" data-continue-shopping>
-                        {{ 'overlay.discover_shop'|trans }}
-                        <i class="fa-solid fa-arrow-right"></i>
-                    </a>
+                </section>
+            {% endif %}
+            </div>
+
+            <aside class="cart-page__summary" aria-label="{{ 'cart.summary'|trans }}">
+                <h2>{{ 'cart.summary'|trans }}</h2>
+                <div class="cart-page__shipping">
+                    {% include 'front/components/cart/_shipping_meter.html.twig' with {
+                        prefix: 'page',
+                        cart: cart
+                    } only %}
+                </div>
+                <dl>
+                    <div>
+                        <dt>{{ 'overlay.subtotal'|trans }}</dt>
+                        <dd id="cart-page-subtotal">{{ cart.subtotalFormatted }}</dd>
+                    </div>
+                    <div>
+                        <dt>{{ 'overlay.delivery'|trans }}</dt>
+                        <dd id="cart-page-shipping" class="{{ cart.shippingFree ? 'is-free' : '' }}">{{ cart.shippingDisplay }}</dd>
+                    </div>
+                    <div id="cart-page-discount-row" class="cart-promo-discount {{ cart.hasDiscount ? '' : 'hidden' }}">
+                        <dt><span id="cart-page-discount-label">{{ cart.discountLabel }}</span> <small id="cart-page-promo-code">{{ cart.promoCode }}</small></dt>
+                        <dd id="cart-page-discount">{{ cart.discountFormatted }}</dd>
+                    </div>
+                    <div class="cart-page__summary-total">
+                        <dt>{{ 'cart.total_tax_included'|trans }}</dt>
+                        <dd id="cart-page-total">{{ cart.totalFormatted }}</dd>
+                    </div>
+                </dl>
+                {% include 'front/components/cart/_promo_code.html.twig' with {
+                    prefix: 'page',
+                    variant: 'page',
+                    cart: cart
+                } only %}
+                {% if not cart.empty and checkout_form is defined %}
+                    <button
+                        type="submit"
+                        form="checkout-address-form"
+                        class="cart-page__checkout {{ cart.checkoutAllowed ? 'cart-page__checkout--enabled' : '' }}"
+                        data-cart-checkout-button
+                        {{ cart.checkoutAllowed ? '' : 'disabled' }}
+                    >
+                        <span id="cart-checkout-label">{{ cart.checkoutLabel }}</span>
+                    </button>
+                    <p class="checkout-address-form__secure">
+                        <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                        {{ 'checkout.secure_note'|trans }}
+                        <span aria-hidden="true">
+                            <i class="fa-brands fa-cc-visa"></i>
+                            <i class="fa-brands fa-cc-mastercard"></i>
+                            <i class="fa-brands fa-apple-pay"></i>
+                        </span>
+                    </p>
                 {% endif %}
             </aside>
         </div>
@@ -333,7 +359,6 @@
                 data-cart-checkout-button
                 {{ cart.checkoutAllowed ? '' : 'disabled' }}
             >
-                <i class="fa-solid fa-lock"></i>
                 <span id="cart-mobile-checkout-label">{{ cart.checkoutLabel }}</span>
             </button>
         </aside>

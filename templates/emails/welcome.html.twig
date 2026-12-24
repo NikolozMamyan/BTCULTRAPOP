@@ -1,15 +1,19 @@
 {% extends 'emails/base.html.twig' %}
+{% import 'emails/_macros.html.twig' as email %}
 
 {% block title %}Bienvenue chez ULTRAPOP{% endblock %}
 
+{% block preheader %}Ton compte est prêt : commandes, favoris et points fidélité.{% endblock %}
+
 {% block content %}
-    <p style="margin:0 0 8px;color:#e82118;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;">Compte créé</p>
-    <h1 style="margin:0 0 18px;font-size:30px;line-height:1.2;">Bienvenue {{ user.firstName }} !</h1>
-    <p style="margin:0 0 16px;color:#475467;font-size:16px;line-height:1.7;">
-        Ton compte ULTRAPOP est prêt. Tu peux maintenant retrouver plus facilement tes commandes, tes favoris et tes points fidélité.
+    {{ email.title('Bienvenue ' ~ user.firstName ~ ' !') }}
+    <p style="margin:0 0 14px;color:#55607d;font-size:16px;line-height:1.65;">
+        Ton compte ULTRAPOP est prêt. Tu y retrouves&nbsp;:
     </p>
-    <p style="margin:0 0 28px;color:#475467;font-size:16px;line-height:1.7;">
-        Découvre nos boissons, snacks et produits sous licences inspirés de tes univers préférés.
-    </p>
-    <a href="{{ url('app_front_boutique') }}" style="display:inline-block;padding:14px 24px;border-radius:999px;background:#e82118;color:#fff;font-weight:800;text-decoration:none;">Découvrir la boutique</a>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="color:#55607d;font-size:15px;line-height:1.5;">
+        <tr><td style="padding:12px 0;border-bottom:1px solid #dfe3ec;"><strong style="color:#203263;">Tes commandes</strong><br>Le suivi et l’historique, au même endroit.</td></tr>
+        <tr><td style="padding:12px 0;border-bottom:1px solid #dfe3ec;"><strong style="color:#203263;">Tes favoris</strong><br>Les boissons et snacks que tu veux garder sous la main.</td></tr>
+        <tr><td style="padding:12px 0;border-bottom:1px solid #dfe3ec;"><strong style="color:#203263;">Tes points fidélité</strong><br>Ils s’accumulent à chaque achat.</td></tr>
+    </table>
+    {{ email.button(url('app_front_boutique'), 'Découvrir la boutique') }}
 {% endblock %}

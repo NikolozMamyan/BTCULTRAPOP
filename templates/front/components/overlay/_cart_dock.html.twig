@@ -1,0 +1,10 @@
+{# Desktop reminder of the running cart. On mobile the cart entry of the bottom navigation plays this role. #}
+<aside id="cart-dock" class="cart-dock" aria-label="{{ 'cart.dock.label'|trans }}" hidden>
+    <button type="button" class="cart-dock__button" data-action="cart-open">
+        <i class="fa-solid fa-bag-shopping" aria-hidden="true"></i>
+        <span class="cart-count cart-dock__count">0</span>
+        <strong data-cart-subtotal>0,00 €</strong>
+        <span class="sr-only">{{ 'cart.view'|trans }}</span>
+    </button>
+</aside>
+<p id="cart-status" class="sr-only" role="status"></p>

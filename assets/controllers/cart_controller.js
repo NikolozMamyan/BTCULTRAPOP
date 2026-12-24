@@ -18,6 +18,7 @@ export default class extends Controller {
         this.pendingMutations = new Map();
         this.mutationQueue = Promise.resolve();
         this.quantityAnimationTimers = new WeakMap();
+        this.cart = null;
         this.boundAddFromEvent = (event) => this.addFromEvent(event);
         window.addEventListener('cart:add', this.boundAddFromEvent);
         this.initializeProductQuantities();
@@ -204,13 +205,15 @@ export default class extends Controller {
             return;
         }
 
-        const mutationKey = `${method}:${url}`;
+        const mutationKey = `${method}:${url}:${body?.productId ?? ''}`;
 
         if (this.pendingMutations.has(mutationKey)) {
             return null;
         }
 
         ++this.stateVersion;
+        // Disabling the pressed button drops its focus, so remember it first.
+        const focusKey = this.focusedCartControl();
         this.pendingMutations.set(mutationKey, { method, url });
         this.setMutationBusy(url, true, button);
 
@@ -223,7 +226,13 @@ export default class extends Controller {
 
             if (response?.cart) {
                 this.render(response.cart);
-                this.showToast(response.message || this.errorValue, false, successAction);
+                this.reloadCartPageIfNeeded(response.cart);
+
+                // The cart icons and the cart page already show additions and quantity changes.
+                if (method === 'DELETE' || (successAction && !this.showsCartFeedback)) {
+                    this.showToast(response.message || this.errorValue, false, successAction);
+                }
+
                 return response;
             }
 
@@ -241,6 +250,7 @@ export default class extends Controller {
         } finally {
             this.pendingMutations.delete(mutationKey);
             this.setMutationBusy(url, false, button);
+            this.restoreCartFocus(focusKey);
         }
     }
 
@@ -302,12 +312,34 @@ export default class extends Controller {
         }
     }
 
+    get page() {
+        return this.element.dataset.page || '';
+    }
+
+    get showsDock() {
+        return !['cart', 'profile'].includes(this.page) && !this.page.startsWith('checkout');
+    }
+
+    get showsCartFeedback() {
+        return this.showsDock || 'cart' === this.page;
+    }
+
     render(cart) {
+        const previousCart = this.cart;
+        const focusKey = this.focusedCartControl();
+        this.cart = cart;
+
         document.querySelectorAll('.cart-count').forEach((badge) => {
             badge.textContent = String(cart.totalQuantity);
+            badge.hidden = Boolean(cart.empty);
             badge.classList.remove('badge-pulse');
-            requestAnimationFrame(() => badge.classList.add('badge-pulse'));
+
+            if (previousCart && previousCart.totalQuantity !== cart.totalQuantity) {
+                requestAnimationFrame(() => badge.classList.add('badge-pulse'));
+            }
         });
+
+        this.renderCartSummary(cart, previousCart);
 
         this.renderShippingMeter('drawer', cart);
         this.renderShippingMeter('page', cart);
@@ -365,6 +397,86 @@ export default class extends Controller {
         });
         this.renderPromoControls(cart);
         this.syncPendingMutations();
+        this.highlightChanges(previousCart, cart);
+        this.restoreCartFocus(focusKey);
+
+        document.querySelector('.cart-page__layout')?.classList.toggle('is-empty', Boolean(cart.empty));
+        document.querySelectorAll('[data-cart-filled-only]').forEach((element) => {
+            element.hidden = Boolean(cart.empty);
+        });
+    }
+
+    renderCartSummary(cart, previousCart) {
+        const dock = document.getElementById('cart-dock');
+        const showsDock = this.showsDock && !cart.empty;
+
+        if (dock) {
+            dock.hidden = !showsDock;
+        }
+
+        this.element.classList.toggle('has-cart-dock', showsDock);
+        document.querySelector('[data-cart-nav]')?.classList.toggle('has-items', !cart.empty);
+        document.querySelectorAll('[data-cart-subtotal]').forEach((element) => {
+            element.textContent = cart.subtotalFormatted;
+        });
+
+        if (previousCart && previousCart.totalQuantity !== cart.totalQuantity) {
+            this.setText('cart-status', `${cart.subtotalFormatted}. ${cart.shippingMessage}`);
+        }
+
+        if (previousCart && previousCart.totalQuantity < cart.totalQuantity) {
+            document.querySelectorAll('[data-cart-fly-target]').forEach((target) => {
+                target.classList.remove('is-receiving');
+                requestAnimationFrame(() => target.classList.add('is-receiving'));
+            });
+        }
+    }
+
+    // The address form is rendered by the server, so an empty cart page needs a refresh once it is filled.
+    reloadCartPageIfNeeded(cart) {
+        if ('cart' !== this.page || cart.empty || document.getElementById('checkout-address-form')) {
+            return;
+        }
+
+        if (window.Turbo) {
+            window.Turbo.visit(this.pageUrlValue, { action: 'replace' });
+            return;
+        }
+
+        window.location.assign(this.pageUrlValue);
+    }
+
+    // Lines are re-rendered after each change: keep keyboard users on the button they were using.
+    focusedCartControl() {
+        const button = document.activeElement?.closest?.('.cart-line [data-cart-url-param]');
+
+        return button ? { action: button.dataset.action, list: button.closest('[id]')?.id, url: button.dataset.cartUrlParam } : null;
+    }
+
+    restoreCartFocus(key) {
+        if (!key || document.activeElement?.matches('input, select, textarea, a')) {
+            return;
+        }
+
+        [...document.querySelectorAll(`#${key.list} [data-cart-url-param]`)]
+            .find((button) => button.dataset.action === key.action && button.dataset.cartUrlParam === key.url)
+            ?.focus({ preventScroll: true });
+    }
+
+    highlightChanges(previousCart, cart) {
+        if (!previousCart) {
+            return;
+        }
+
+        const previousQuantities = new Map(previousCart.items.map((item) => [item.id, item.quantity]));
+
+        cart.items
+            .filter((item) => previousQuantities.get(item.id) !== item.quantity)
+            .forEach((item) => {
+                document.querySelectorAll(`.cart-line[data-cart-item-id="${Number(item.id)}"]`).forEach((line) => {
+                    line.classList.add(previousQuantities.has(item.id) ? 'is-updated' : 'is-new');
+                });
+            });
     }
 
     renderDiscount(rowId, amountId, cart) {
@@ -386,6 +498,10 @@ export default class extends Controller {
             }
 
             container.classList.toggle('hidden', Boolean(cart.empty));
+
+            if (cart.promoCode) {
+                container.querySelector('[data-cart-promo-details]')?.setAttribute('open', '');
+            }
 
             if (cart.promoCode) {
                 body.innerHTML = `
@@ -410,7 +526,7 @@ export default class extends Controller {
             body.innerHTML = `
             <form action="${this.escapeAttribute(container.dataset.applyUrl)}" method="post" class="cart-promo__form" data-action="submit->cart#applyPromo">
                 <input type="hidden" name="_csrf_token" value="${this.escapeAttribute(container.dataset.csrfToken)}">
-                <label for="${this.escapeAttribute(inputId)}">${this.escape(container.dataset.label)}</label>
+                <label class="sr-only" for="${this.escapeAttribute(inputId)}">${this.escape(container.dataset.label)}</label>
                 <div>
                     <input id="${this.escapeAttribute(inputId)}" name="promo_code" type="text" required autocomplete="off" placeholder="${this.escapeAttribute(container.dataset.placeholder)}">
                     <button type="submit">${this.escape(container.dataset.applyLabel)}</button>
@@ -467,7 +583,6 @@ export default class extends Controller {
     emptyTemplate() {
         return `
             <div class="text-center text-text-light py-16">
-                <i class="fa-solid fa-bag-shopping text-4xl opacity-20 mb-4"></i>
                 <p class="font-bold text-text-dark mb-1">${this.escape(this.element.dataset.cartEmptyTitle)}</p>
                 <p class="text-sm">${this.escape(this.element.dataset.cartEmptyText)}</p>
             </div>
@@ -482,7 +597,6 @@ export default class extends Controller {
                     <span class="catalog-empty__orb catalog-empty__orb--red"></span>
                     <i class="fa-solid fa-bag-shopping"></i>
                 </div>
-                <span class="catalog-empty__eyebrow">${this.escape(this.element.dataset.cartEmptyEyebrow)}</span>
                 <h2>${this.escape(this.element.dataset.cartEmptyTitle)}</h2>
                 <p>${this.escape(this.element.dataset.cartEmptyText)}</p>
                 <a href="${this.escapeAttribute(this.element.dataset.shopUrl)}" class="catalog-empty__action" data-continue-shopping>
@@ -496,28 +610,30 @@ export default class extends Controller {
     itemTemplate(item) {
         return `
             <article class="cart-line" data-cart-item-id="${Number(item.id)}" data-cart-remove-url="${this.escapeAttribute(item.removeUrl)}">
-                <a class="cart-line__media" href="${this.escapeAttribute(item.productUrl || '#')}">
+                <a class="cart-line__media" data-tone="${this.escapeAttribute(item.licenseSlug)}" href="${this.escapeAttribute(item.productUrl || '#')}">
                     ${item.image ? `<img src="${this.escapeAttribute(item.image)}" alt="">` : '<i class="fa-solid fa-box"></i>'}
                 </a>
                 <div class="cart-line__content">
                     <div class="cart-line__top">
-                        <a href="${this.escapeAttribute(item.productUrl || '#')}">${this.escape(item.name)}</a>
-                        <button type="button" class="cart-line__remove" data-action="cart#remove" data-cart-url-param="${this.escapeAttribute(item.removeUrl)}" aria-label="Remove">
+                        <a href="${this.escapeAttribute(item.productUrl || '#')}" title="${this.escapeAttribute(item.name)}"><small>${this.escape(item.license)}</small>${this.escape(item.shortName || item.name)}</a>
+                        <button type="button" class="cart-line__remove" data-action="cart#remove" data-cart-url-param="${this.escapeAttribute(item.removeUrl)}" aria-label="${this.escapeAttribute(this.element.dataset.cartRemoveLabel)}">
                             <i class="fa-solid fa-xmark"></i>
                         </button>
                     </div>
-                    <span>${this.escape(item.unitPriceFormatted)}</span>
                     <div class="cart-line__bottom">
                         <div class="cart-line__quantity">
-                            <button type="button" data-action="cart#decrement" data-cart-url-param="${this.escapeAttribute(item.updateUrl)}" data-cart-quantity-param="${item.quantity}" aria-label="-">
+                            <button type="button" data-action="cart#decrement" data-cart-url-param="${this.escapeAttribute(item.updateUrl)}" data-cart-quantity-param="${item.quantity}" aria-label="${this.escapeAttribute(this.element.dataset.cartQuantityLess)}">
                                 <i class="fa-solid fa-minus"></i>
                             </button>
                             <strong>${item.quantity}</strong>
-                            <button type="button" data-action="cart#increment" data-cart-url-param="${this.escapeAttribute(item.updateUrl)}" data-cart-quantity-param="${item.quantity}" aria-label="+">
+                            <button type="button" data-action="cart#increment" data-cart-url-param="${this.escapeAttribute(item.updateUrl)}" data-cart-quantity-param="${item.quantity}" aria-label="${this.escapeAttribute(this.element.dataset.cartQuantityMore)}">
                                 <i class="fa-solid fa-plus"></i>
                             </button>
                         </div>
-                        <strong>${this.escape(item.totalFormatted)}</strong>
+                        <span class="cart-line__price">
+                            ${item.quantity > 1 ? `<small>${Number(item.quantity)} × ${this.escape(item.unitPriceFormatted)}</small>` : ''}
+                            <strong>${this.escape(item.totalFormatted)}</strong>
+                        </span>
                     </div>
                 </div>
             </article>
@@ -581,15 +697,51 @@ export default class extends Controller {
         });
     }
 
+    // Sends the product picture to the visible cart so the shopper sees where it went.
+    flyToCart(source) {
+        const image = source?.querySelector('img');
+        const visibleTargets = [...document.querySelectorAll('[data-cart-fly-target]')].filter((target) => {
+            const { bottom, height, top } = target.getBoundingClientRect();
+
+            return height > 0 && bottom > 0 && top < window.innerHeight;
+        });
+        const target = visibleTargets.at(-1);
+
+        if (!image || !target || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
+
+        const from = image.getBoundingClientRect();
+        const to = target.getBoundingClientRect();
+        const clone = image.cloneNode();
+        const x = to.left + to.width / 2 - (from.left + from.width / 2);
+        const y = to.top + to.height / 2 - (from.top + from.height / 2);
+
+        clone.removeAttribute('data-product-detail-target');
+        clone.alt = '';
+        clone.className = 'cart-fly';
+        clone.style.cssText = `left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px`;
+        document.body.append(clone);
+
+        const flight = clone.animate([
+            { transform: 'translate(0, 0) scale(1)', opacity: 1, easing: 'cubic-bezier(.2, .7, .4, 1)' },
+            { transform: `translate(${x * .35}px, ${Math.min(y * .35, -60)}px) scale(.7) rotate(-8deg)`, opacity: 1, offset: .4, easing: 'cubic-bezier(.5, 0, .8, .4)' },
+            { transform: `translate(${x}px, ${y}px) scale(.08) rotate(14deg)`, opacity: .4 },
+        ], { duration: 620 });
+
+        flight.finished.catch(() => {}).finally(() => clone.remove());
+    }
+
     animateAdd(button) {
         if (!button) {
             return;
         }
 
-        const targets = new Set([
-            button,
-            button.closest('.shop-product-card'),
-        ].filter(Boolean));
+        const source = button.closest('.shop-product-card, .cart-suggestion')
+            || document.querySelector('.product-detail__visual');
+        const targets = new Set([button, source].filter(Boolean));
+
+        this.flyToCart(source);
 
         targets.forEach((target) => target.classList.remove('is-cart-bursting'));
         requestAnimationFrame(() => {

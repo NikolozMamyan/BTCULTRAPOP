@@ -11,6 +11,7 @@ use App\Service\Analytics\EcommercePayloadBuilder;
 use App\Service\CartManager;
 use App\Service\CartResolver;
 use App\Service\CartViewBuilder;
+use App\Service\HomeProductSelection;
 use App\Service\PromoCodeManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -29,6 +30,7 @@ final class CartController extends AbstractController
         CartManager $cartManager,
         CartViewBuilder $cartViewBuilder,
         EcommercePayloadBuilder $analytics,
+        HomeProductSelection $productSelection,
         EntityManagerInterface $entityManager,
     ): Response
     {
@@ -51,6 +53,7 @@ final class CartController extends AbstractController
 
         $response = $this->render('front/cart/index.html.twig', [
             'cart' => $cartView,
+            'cart_suggestions' => $this->suggestions($productSelection, $cartView, $user),
             'cart_analytics' => $cart instanceof Cart ? $analytics->cart($cart) : null,
             'checkout_form' => $this->createForm(CheckoutAddressType::class, $checkoutAddress, [
                 'action' => $this->generateUrl('app_checkout_stripe_create'),
@@ -227,6 +230,21 @@ final class CartController extends AbstractController
         $this->addFlash($success ? 'promo_success' : 'promo_error', $message);
 
         return $this->redirectToRoute('app_front_cart');
+    }
+
+    /**
+     * @param array<string, mixed> $cartView
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function suggestions(HomeProductSelection $productSelection, array $cartView, ?User $user): array
+    {
+        $cartProductIds = array_column($cartView['items'], 'productId');
+
+        return \array_slice(array_values(array_filter(
+            $productSelection->products($user, 8),
+            static fn (array $product): bool => $product['in_stock'] && !\in_array($product['id'], $cartProductIds, true),
+        )), 0, 4);
     }
 
     private function wantsJson(Request $request): bool

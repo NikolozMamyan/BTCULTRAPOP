@@ -144,6 +144,21 @@ class Product
         return $this->name;
     }
 
+    /**
+     * Name without the brand and license prefixes, for places that already show the license.
+     */
+    public function getShortName(): string
+    {
+        $prefixes = array_filter(['ULTRAPOP', $this->license?->getName()]);
+        $shortName = $this->name;
+
+        foreach ($prefixes as $prefix) {
+            $shortName = preg_replace('/^' . preg_quote($prefix, '/') . '\s+-\s+/iu', '', $shortName) ?? $shortName;
+        }
+
+        return $shortName;
+    }
+
     public function setName(string $name): self
     {
         $this->name = trim($name);

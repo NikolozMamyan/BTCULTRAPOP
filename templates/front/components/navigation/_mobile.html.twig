@@ -29,12 +29,13 @@
                 <span>{{ 'common.favorites'|trans }}</span>
             </a>
         {% endif %}
-        <a href="{{ path('app_front_cart') }}" class="mobile-app-nav__item {{ current_route == 'app_front_cart' ? 'is-active' : '' }}">
-            <span class="mobile-app-nav__icon mobile-app-nav__cart-icon">
+        <a href="{{ path('app_front_cart') }}" class="mobile-app-nav__item mobile-app-nav__item--cart {{ current_route == 'app_front_cart' ? 'is-active' : '' }}" data-cart-nav>
+            <span class="mobile-app-nav__icon mobile-app-nav__cart-icon" data-cart-fly-target>
                 <i class="fa-solid fa-bag-shopping"></i>
-                <span class="cart-count mobile-app-nav__badge">0</span>
+                <span hidden class="cart-count mobile-app-nav__badge">0</span>
             </span>
-            <span>{{ 'common.cart'|trans }}</span>
+            <span class="mobile-app-nav__cart-label">{{ 'common.cart'|trans }}</span>
+            <strong class="mobile-app-nav__cart-total" data-cart-subtotal></strong>
         </a>
     </div>
 </nav>

@@ -58,7 +58,7 @@ final readonly class StorefrontProductCatalog
     /**
      * @return list<array<string, mixed>>
      */
-    public function related(Product $product, int $limit = 3, ?User $user = null): array
+    public function related(Product $product, int $limit = 4, ?User $user = null): array
     {
         return $this->withFavoriteState($this->presentProducts($this->products->findRelatedForStorefront($product, $limit)), $user);
     }
@@ -330,6 +330,7 @@ final readonly class StorefrontProductCatalog
             'id' => $product->getId(),
             'slug' => $this->productSlugger->slug($product),
             'name' => $product->getName(),
+            'short_name' => $product->getShortName(),
             'description' => $product->getDescription(),
             'ingredients' => $product->getIngredients(),
             'seo_title' => $product->getSeoTitle(),

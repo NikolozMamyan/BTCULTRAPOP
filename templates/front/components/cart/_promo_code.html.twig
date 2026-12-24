@@ -14,13 +14,12 @@
     data-apply-label="{{ 'promo.cart.apply'|trans }}"
     data-remove-label="{{ 'promo.cart.remove'|trans }}"
 >
-    <div class="cart-promo__heading">
-        <span><i class="fa-solid fa-ticket"></i></span>
-        <div>
-            <strong>{{ 'promo.cart.title'|trans }}</strong>
-            <small>{{ 'promo.cart.help'|trans }}</small>
-        </div>
-    </div>
+    <details class="cart-promo__details" data-cart-promo-details {{ promo_cart and promo_cart.promoCode ? 'open' : '' }}>
+    <summary class="cart-promo__heading">
+        <i class="fa-solid fa-ticket" aria-hidden="true"></i>
+        {{ 'promo.cart.title'|trans }}
+        <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+    </summary>
 
     <div data-cart-promo-body>
         {% if promo_cart and promo_cart.promoCode %}
@@ -40,7 +39,7 @@
         {% else %}
             <form action="{{ path('app_front_cart_promo_apply') }}" method="post" class="cart-promo__form" data-action="submit->cart#applyPromo">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('cart_promo') }}">
-                <label for="{{ prefix }}-cart-promo-code">{{ 'promo.cart.label'|trans }}</label>
+                <label class="sr-only" for="{{ prefix }}-cart-promo-code">{{ 'promo.cart.label'|trans }}</label>
                 <div>
                     <input id="{{ prefix }}-cart-promo-code" name="promo_code" type="text" required autocomplete="off" placeholder="{{ 'promo.cart.placeholder'|trans }}">
                     <button type="submit">{{ 'promo.cart.apply'|trans }}</button>
@@ -48,4 +47,5 @@
             </form>
         {% endif %}
     </div>
+    </details>
 </div>

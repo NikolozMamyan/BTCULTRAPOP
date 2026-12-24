@@ -6,6 +6,7 @@ use App\Entity\User;
 use App\Service\Analytics\EcommercePayloadBuilder;
 use App\Service\ProductIngredientPresenter;
 use App\Service\ProductSlugger;
+use App\Service\ShippingRateCalculator;
 use App\Service\StorefrontProductCatalog;
 use App\Service\StorefrontProductReviews;
 use App\Service\WebComponentManager;
@@ -80,6 +81,7 @@ final class BoutiqueController extends AbstractController
         ProductIngredientPresenter $ingredientPresenter,
         ProductSlugger $productSlugger,
         EcommercePayloadBuilder $analytics,
+        ShippingRateCalculator $shippingRates,
     ): Response
     {
         $product = $catalog->findEntity($id);
@@ -106,6 +108,7 @@ final class BoutiqueController extends AbstractController
             'product' => $presentedProduct,
             'reviews' => $reviews,
             'related_products' => $catalog->related($product, user: $this->getAuthenticatedUser()),
+            'shipping_quote' => $shippingRates->quote(0),
             'view_item_analytics' => $analytics->viewItem($product),
         ]);
     }

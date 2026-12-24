@@ -4,6 +4,7 @@
 {% block storefront_data %}data-page="checkout-success"{% endblock %}
 
 {% block main %}
+    {% set is_paid = order and order.paymentStatus.value == 'paid' %}
     {% if purchase_analytics %}
         <div
             hidden
@@ -13,14 +14,11 @@
         ></div>
     {% endif %}
 
-    <section class="checkout-result">
+    <section class="checkout-result checkout-result--success">
         <article class="checkout-result__card checkout-result__card--success">
-            <span class="checkout-result__icon">
-                <i class="fa-solid fa-circle-check"></i>
-            </span>
-            <p class="checkout-result__eyebrow">{{ 'checkout.success.eyebrow'|trans }}</p>
+            <span class="checkout-result__icon" aria-hidden="true"><i class="fa-solid fa-{{ is_paid ? 'check' : 'clock' }}"></i></span>
             <h1>{{ 'checkout.success.title'|trans }}</h1>
-            <p>{{ 'checkout.success.text'|trans }}</p>
+            <p>{{ (is_paid ? 'checkout.success.text' : 'checkout.success.text_pending')|trans }}</p>
 
             {% if order %}
                 <div class="checkout-result__order">
@@ -29,13 +27,22 @@
                 </div>
             {% endif %}
 
+            {% if is_paid %}
+            <ol class="checkout-result__steps">
+                <li class="is-done">{{ 'checkout.success.step_paid'|trans }}</li>
+                <li>{{ 'checkout.success.step_prepare'|trans }}</li>
+                <li>{{ 'checkout.success.step_ship'|trans }}</li>
+            </ol>
+            {% endif %}
+
             <div class="checkout-result__actions">
-                <a href="{{ path('app_front_boutique') }}" class="checkout-result__primary">
-                    {{ 'common.shop'|trans }}
-                    <i class="fa-solid fa-arrow-right"></i>
-                </a>
-                <a href="{{ path('app_front_home') }}" class="checkout-result__secondary">
-                    {{ 'common.home'|trans }}
+                {% if app.user %}
+                    <a href="{{ path('app_front_profil', {_fragment: 'profile-orders'}) }}" class="checkout-result__primary">
+                        {{ 'checkout.success.track'|trans }}
+                    </a>
+                {% endif %}
+                <a href="{{ path('app_front_boutique') }}" class="{{ app.user ? 'checkout-result__secondary' : 'checkout-result__primary' }}">
+                    {{ 'checkout.success.back_shop'|trans }}
                 </a>
             </div>
         </article>

@@ -1,0 +1,55 @@
+{# Shared building blocks: inline styles and tables only, so every mail client renders them. #}
+
+{% macro title(text) %}
+    <h1 class="email-title" style="margin:0 0 14px;color:#203263;font-size:30px;line-height:1.15;font-weight:800;letter-spacing:-.02em;">{{ text }}</h1>
+{% endmacro %}
+
+{% macro heading(text) %}
+    <h2 style="margin:32px 0 0;padding:0 0 10px;border-bottom:2px solid #203263;color:#203263;font-size:18px;line-height:1.3;font-weight:700;">{{ text }}</h2>
+{% endmacro %}
+
+{% macro button(url, label) %}
+    <table role="presentation" cellspacing="0" cellpadding="0" style="margin:26px 0 0;">
+        <tr>
+            <td bgcolor="#e82118" style="border-radius:12px;background:#e82118;">
+                <a href="{{ url }}" style="display:inline-block;padding:16px 28px;border-radius:12px;color:#ffffff;font-size:16px;line-height:1.3;font-weight:700;text-decoration:none;">{{ label }}</a>
+            </td>
+        </tr>
+    </table>
+{% endmacro %}
+
+{% macro product(name, quantity, total, image = null, url = null, unit_price = null) %}
+    {% set label = name|replace({'ULTRAPOP - ': ''})|trim %}
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+            {% if image %}
+                <td width="76" valign="middle" style="padding:12px 0;border-bottom:1px solid #dfe3ec;">
+                    <img src="{{ image }}" width="64" height="64" alt="" style="display:block;width:64px;height:64px;object-fit:contain;border:1px solid #dfe3ec;border-radius:10px;background:#ffffff;">
+                </td>
+            {% endif %}
+            <td valign="middle" style="padding:12px 12px 12px 0;border-bottom:1px solid #dfe3ec;color:#55607d;font-size:14px;line-height:1.45;">
+                {% if url %}
+                    <a href="{{ url }}" style="color:#203263;font-size:15px;font-weight:700;text-decoration:none;">{{ label }}</a>
+                {% else %}
+                    <strong style="color:#203263;font-size:15px;font-weight:700;">{{ label }}</strong>
+                {% endif %}
+                <br>{{ quantity }}{% if unit_price %} × {{ unit_price }}{% else %} article{{ quantity > 1 ? 's' }}{% endif %}
+            </td>
+            <td align="right" valign="middle" style="padding:12px 0;border-bottom:1px solid #dfe3ec;color:#203263;font-size:16px;font-weight:700;white-space:nowrap;">{{ total }}</td>
+        </tr>
+    </table>
+{% endmacro %}
+
+{% macro amount(label, value, color = '#55607d') %}
+    <tr>
+        <td style="padding:10px 0 0;color:{{ color }};font-size:15px;">{{ label }}</td>
+        <td align="right" style="padding:10px 0 0;color:{{ color }};font-size:15px;font-weight:600;white-space:nowrap;">{{ value }}</td>
+    </tr>
+{% endmacro %}
+
+{% macro total(value) %}
+    <tr>
+        <td style="padding:14px 0 0;color:#203263;font-size:17px;font-weight:700;">Total TTC</td>
+        <td align="right" style="padding:14px 0 0;color:#203263;font-size:26px;line-height:1.2;font-weight:800;white-space:nowrap;">{{ value }}</td>
+    </tr>
+{% endmacro %}

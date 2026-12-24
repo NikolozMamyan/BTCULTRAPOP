@@ -1,8 +1,8 @@
-<button type="button" id="cart-overlay" data-action="cart-close" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] hidden" aria-label="{{ 'overlay.close_cart'|trans }}"></button>
-<aside id="cart-drawer" class="cart-drawer fixed top-0 right-0 h-full w-full max-w-md bg-white z-[70] shadow-2xl flex flex-col" aria-label="{{ 'overlay.cart_title'|trans }}">
-    <div class="flex items-center justify-between px-6 py-5 border-b border-border-c">
-        <h3 class="font-display text-xl font-extrabold flex items-center gap-2"><i class="fa-solid fa-bag-shopping text-primary"></i> {{ 'overlay.cart_title'|trans }}</h3>
-        <button type="button" data-action="cart-close" class="w-9 h-9 rounded-full hover:bg-bg-light flex items-center justify-center" aria-label="{{ 'common.close'|trans }}"><i class="fa-solid fa-xmark"></i></button>
+<button type="button" id="cart-overlay" data-action="cart-close" class="fixed inset-0 bg-black/40 z-[80] hidden" aria-label="{{ 'overlay.close_cart'|trans }}"></button>
+<aside id="cart-drawer" class="cart-drawer fixed top-0 right-0 h-full w-full max-w-md bg-white z-[85] flex flex-col" aria-label="{{ 'overlay.cart_title'|trans }}" inert>
+    <div class="cart-drawer__head">
+        <h3>{{ 'overlay.cart_title'|trans }} <span class="cart-count cart-drawer__count">0</span></h3>
+        <button type="button" data-action="cart-close" class="cart-drawer__close" aria-label="{{ 'common.close'|trans }}"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="cart-drawer__shipping">
         {% include 'front/components/cart/_shipping_meter.html.twig' with {
@@ -10,23 +10,15 @@
             compact: true
         } only %}
     </div>
-    <div id="cart-items" class="flex-1 overflow-y-auto px-6 py-4 space-y-4"></div>
-    <div class="border-t border-border-c px-6 py-5 space-y-4">
-        <div class="flex justify-between text-sm"><span class="text-text-light">{{ 'overlay.subtotal'|trans }}</span><span id="cart-subtotal" class="font-bold">0,00€</span></div>
-        <div class="flex justify-between text-sm"><span class="text-text-light">{{ 'overlay.delivery'|trans }}</span><span id="cart-shipping" class="font-bold">—</span></div>
-        <div class="flex justify-between text-lg font-extrabold border-t border-border-c pt-3"><span>{{ 'cart.total_tax_included'|trans }}</span><span id="cart-total" class="text-primary">0,00€</span></div>
-        <div id="cart-discount-row" class="hidden flex justify-between text-sm text-success">
-            <span id="cart-discount-label">{{ 'promo.cart.discount'|trans }}</span>
-            <span id="cart-discount" class="font-bold">0,00 €</span>
-        </div>
-        {% include 'front/components/cart/_promo_code.html.twig' with {
-            prefix: 'drawer',
-            variant: 'drawer',
-            cart: cart|default(null)
-        } only %}
-        <a href="{{ path('app_front_cart') }}" class="cart-drawer__checkout">
-            <span>{{ 'cart.go_to_cart'|trans }}</span>
-            <i class="fa-solid fa-arrow-right"></i>
-        </a>
+    <div id="cart-items" class="cart-drawer__items"></div>
+    <div class="cart-drawer__foot">
+        <dl>
+            <div><dt>{{ 'overlay.subtotal'|trans }}</dt><dd id="cart-subtotal">0,00 €</dd></div>
+            <div><dt>{{ 'overlay.delivery'|trans }}</dt><dd id="cart-shipping">—</dd></div>
+            <div id="cart-discount-row" class="cart-drawer__discount hidden"><dt id="cart-discount-label">{{ 'promo.cart.discount'|trans }}</dt><dd id="cart-discount">0,00 €</dd></div>
+            <div class="cart-drawer__total"><dt>{{ 'cart.total_tax_included'|trans }}</dt><dd id="cart-total">0,00 €</dd></div>
+        </dl>
+        <a href="{{ path('app_front_cart') }}" class="cart-drawer__checkout">{{ 'cart.go_to_checkout'|trans }}</a>
+        <button type="button" data-action="cart-close" class="cart-drawer__continue">{{ 'cart.continue_shopping'|trans }}</button>
     </div>
 </aside>

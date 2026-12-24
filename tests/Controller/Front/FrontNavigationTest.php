@@ -34,13 +34,13 @@ final class FrontNavigationTest extends WebTestCase
         self::assertSelectorExists('footer');
         self::assertSelectorExists('#search-modal');
         self::assertSelectorExists('#cart-drawer');
-        self::assertSelectorExists('#page-transition-skeleton');
+        self::assertSelectorExists('#cart-dock[hidden]');
         self::assertSelectorExists('#product-preview');
         self::assertSelectorExists('.mobile-app-nav');
         self::assertSelectorExists('.header-favorites-link[href="/favoris"] [data-favorites-target="count"]');
         self::assertSelectorExists('#toast[role="status"][aria-live="polite"] #toast-action[hidden]');
         self::assertSelectorNotExists('.front-admin-shortcut');
-        self::assertSelectorExists('link[rel="stylesheet"][href*="styles/app"]');
+        self::assertSelectorExists('link[rel="stylesheet"][href*="styles/site.min"]');
     }
 
     public static function providePages(): iterable
@@ -199,7 +199,7 @@ final class FrontNavigationTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'ULTRA ICE TEA - Vegeta');
         self::assertSelectorTextContains('.product-detail__price', '1,31 €');
         self::assertSelectorExists('.product-detail__visual img[src*="164-large_default"]');
-        self::assertSelectorExists('[data-controller="product-detail"]');
+        self::assertSelectorExists('[data-controller~="product-detail"]');
         self::assertSelectorExists('[data-product-detail-back-url-value="/boutique"]');
         self::assertSelectorExists('.product-page__back[href="/boutique"][data-action="product-detail#goBack"]');
         self::assertSelectorExists('.product-detail__purchase[data-product-detail-target="purchase"]');

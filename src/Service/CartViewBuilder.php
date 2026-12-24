@@ -146,11 +146,15 @@ final readonly class CartViewBuilder
     {
         $product = $item->getProduct();
         $productId = $product?->getId();
+        $license = $product?->getLicense();
 
         return [
             'id' => $item->getId(),
             'productId' => $productId,
             'name' => $product?->getName() ?? '',
+            'shortName' => $product?->getShortName() ?? '',
+            'license' => $license?->getName() ?? '',
+            'licenseSlug' => null === $license ? '' : $this->productSlugger->slug($license->getName()),
             'image' => $this->assetUrlResolver->resolve($product?->getCoverImage()?->getPath()),
             'quantity' => $item->getQuantity(),
             'unitPriceFormatted' => $this->formatCents($item->getUnitPriceTaxIncludedCents()),

@@ -38,9 +38,9 @@
                     <i class="fa-regular fa-user"></i>
                 {% endif %}
             </a>
-            <button type="button" data-action="cart-open" class="hidden lg:flex w-10 h-10 rounded-full bg-primary hover:bg-primary-d text-white items-center justify-center transition-colors relative shadow-md-c" aria-label="{{ 'nav.open_cart'|trans }}">
+            <button type="button" data-action="cart-open" class="hidden lg:flex w-10 h-10 rounded-full bg-primary hover:bg-primary-d text-white items-center justify-center transition-colors relative" data-cart-fly-target aria-label="{{ 'nav.open_cart'|trans }}">
                 <i class="fa-solid fa-bag-shopping"></i>
-                <span class="cart-count absolute -top-1 -right-1 w-5 h-5 bg-secondary text-text-dark text-[11px] font-bold rounded-full flex items-center justify-center">0</span>
+                <span hidden class="cart-count absolute -top-1 -right-1 w-5 h-5 bg-secondary text-text-dark text-[11px] font-bold rounded-full flex items-center justify-center">0</span>
             </button>
         </div>
     </div>

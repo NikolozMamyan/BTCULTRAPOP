@@ -5,10 +5,10 @@
 
 {% block main %}
     {% include 'front/home/components/_carousel.html.twig' %}
-    {% include 'front/home/components/_loyalty.html.twig' %}
-    {% include 'front/home/components/_universes.html.twig' %}
-    {% include 'front/home/components/_licenses_carousel.html.twig' %}
     {% include 'front/home/components/_popular_products.html.twig' %}
+    {% include 'front/home/components/_licenses_carousel.html.twig' %}
+    {% include 'front/home/components/_universes.html.twig' %}
+    {% include 'front/home/components/_loyalty.html.twig' %}
     <section class="shop-seo-copy max-w-7xl mx-auto px-5" aria-labelledby="home-seo-title">
         {% if web_components.hero|default([]) %}
             <h2 id="home-seo-title">{{ 'home.seo.title'|trans }}</h2>
